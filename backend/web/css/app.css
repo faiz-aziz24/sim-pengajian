@@ -1,0 +1,156 @@
+:root {--tblr-primary:#196c65}
+.navbar .navbar-nav .nav-link.active {font-weight:700}
+.card-stat {min-height:122px}
+.table td {vertical-align:middle}
+.qr-zone {width:100%;max-width:360px;min-height:160px;border:2px dashed var(--tblr-border-color);margin:auto;padding:1rem}
+.sw-accent {border-left:3px solid var(--tblr-primary)}
+@media print { .navbar,.page-header,.btn,.breadcrumb,.no-print {display:none!important}.page-wrapper{padding:0!important}}
+
+.app-shell {
+    display: grid;
+    grid-template-columns: 16rem minmax(0, 1fr);
+    min-height: 100vh;
+}
+
+.app-sidebar {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    min-width: 0;
+    background: #122c30;
+    color: #dfedec;
+}
+
+.app-sidebar-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1.25rem 1rem;
+}
+
+.app-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: .625rem;
+    color: #fff;
+    font-size: 1.125rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.app-brand:hover { color: #d0f4ee; text-decoration: none; }
+.app-brand .ti { color: #85cfbd; font-size: 1.375rem; }
+
+.app-sidebar-content {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    flex-direction: column;
+    overflow: auto;
+    padding: 0 .75rem .75rem;
+}
+
+.app-nav { display: grid; gap: .2rem; }
+
+.app-nav-link {
+    display: flex;
+    align-items: center;
+    gap: .625rem;
+    padding: .625rem .75rem;
+    border-radius: .375rem;
+    color: #dfedec;
+    font-size: .875rem;
+    text-decoration: none;
+}
+
+.app-nav-link .ti { flex: none; font-size: 1.125rem; }
+.app-nav-link:hover, .app-nav-link.active { background: #235052; color: #fff; text-decoration: none; }
+.app-nav-link.active { font-weight: 600; }
+.app-nav-link:focus-visible, .app-brand:focus-visible, .app-sidebar-toggle:focus-visible, .app-sidebar-dismiss:focus-visible {
+    outline: 2px solid #a2e1d1;
+    outline-offset: 2px;
+}
+
+.app-nav-group summary { list-style: none; cursor: pointer; }
+.app-nav-group summary::-webkit-details-marker { display: none; }
+.app-nav-chevron { margin-left: auto; }
+.app-nav-group[open] .app-nav-chevron { transform: rotate(180deg); }
+
+.app-nav-children {
+    display: grid;
+    gap: .125rem;
+    margin: .25rem 0 .375rem 1.25rem;
+    padding-left: .5rem;
+    border-left: 1px solid #436365;
+}
+
+.app-sidebar-account {
+    margin-top: auto;
+    padding: 1rem .375rem 0;
+}
+
+.app-account-name { margin: 0 0 .5rem; font-weight: 600; overflow-wrap: anywhere; }
+.app-role-label { margin-bottom: .25rem; color: #c4dddd; font-size: .75rem; }
+.app-logout { border: 0; background: transparent; margin-left: -.375rem; }
+.app-sidebar-toggle, .app-sidebar-dismiss, .app-sidebar-backdrop { display: none; }
+.app-main { min-width: 0; padding: 1.5rem 0 2.5rem; }
+.admin-form { max-width: 52rem; }
+
+#sekretaris-agenda .select2-selection--multiple {
+    min-height: 2.5rem;
+    border-color: var(--tblr-border-color, #dce1e7);
+    padding: .125rem .25rem;
+}
+
+#peran-operator .select2-selection--single {
+    min-height: 2.5rem;
+    border-color: var(--tblr-border-color, #dce1e7);
+}
+
+#peran-operator .select2-selection--single :is(.select2-selection__rendered, .select2-selection__arrow) {
+    line-height: 2.4rem;
+    height: 2.4rem;
+}
+
+@media (max-width: 767.98px) {
+    .app-shell { grid-template-columns: minmax(0, 1fr); }
+    .app-sidebar { position: static; height: auto; }
+    .app-sidebar-header { padding: .75rem 1rem; }
+    .app-sidebar-toggle, .app-sidebar-dismiss {
+        display: inline-flex;
+        align-items: center;
+        gap: .375rem;
+        padding: .375rem .625rem;
+        border: 1px solid #779998;
+        border-radius: .375rem;
+        background: transparent;
+        color: #fff;
+    }
+    .app-sidebar:not(.app-sidebar-open) .app-sidebar-content { display: none; }
+    .app-sidebar-content {
+        position: fixed;
+        z-index: 1041;
+        inset: 0 auto 0 0;
+        width: min(18rem, calc(100vw - 3rem));
+        padding-top: .75rem;
+        background: #122c30;
+        overscroll-behavior: contain;
+    }
+    .app-sidebar-dismiss { align-self: flex-end; margin-bottom: .75rem; }
+    .app-sidebar-open .app-sidebar-backdrop {
+        display: block;
+        position: fixed;
+        z-index: 1040;
+        inset: 0;
+        background: rgb(9 23 26 / 55%);
+    }
+    .app-main { padding-top: 1rem; }
+}
+
+@media print {
+    .app-shell { display: block; }
+    .app-sidebar { display: none; }
+    .app-main { padding: 0; }
+}

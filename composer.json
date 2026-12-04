@@ -1,0 +1,43 @@
+{
+  "name": "sim-pengajian/advanced-v14",
+  "description": "SIM-Pengajian v14 — Yii2 Advanced backend with Tabler UI",
+  "type": "project",
+  "license": "proprietary",
+  "require": {
+    "php": "^8.2",
+    "ext-pdo": "*",
+    "ext-pdo_mysql": "*",
+    "ext-curl": "*",
+    "ext-mbstring": "*",
+    "ext-gd": "*",
+    "yiisoft/yii2": "~2.0.53",
+    "yiisoft/yii2-composer": "^2.0.10",
+    "mpdf/mpdf": "^8.2",
+    "phpoffice/phpspreadsheet": "^2.2 || ^3.0 || ^4.0",
+    "endroid/qr-code": "^5.0",
+    "ext-fileinfo": "*",
+    "ext-zip": "*",
+    "ext-dom": "*",
+    "ext-xml": "*",
+    "bower-asset/jquery": "^3.7"
+  },
+  "repositories": [
+    {
+      "type": "composer",
+      "url": "https://asset-packagist.org"
+    }
+  ],
+  "autoload": {
+    "psr-4": {
+      "common\\": "common/",
+      "backend\\": "backend/",
+      "console\\": "console/"
+    }
+  },
+  "config": {
+    "allow-plugins": {
+      "yiisoft/yii2-composer": true
+    },
+    "sort-packages": true
+  }
+}

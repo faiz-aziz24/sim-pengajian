@@ -1,0 +1,12 @@
+/vendor/
+/backend/runtime/*
+/console/runtime/*
+/frontend/runtime/*
+/backend/web/assets/*
+/.env
+/composer.lock
+!**/.gitkeep
+
+# Mac local credentials
+/common/config/local.mac.json
+/common/config/local.mac.json.bak.*
