@@ -18,6 +18,15 @@ $textareas = ['alamat_masjid', 'catatan', 'deskripsi'];
     <div class="card-body">
         <?= Html::errorSummary($model, ['class' => 'alert alert-danger', 'header' => false]) ?>
         <div class="row g-3">
+            <?php if ($entity === 'pos'): ?>
+                <div class="col-sm-6">
+                    <?= Html::label('Kode pos', 'kode_pos', ['class' => 'form-label']) ?>
+                    <?= Html::textInput('kode_pos', $model->kode_pos, [
+                        'id' => 'kode_pos', 'class' => 'form-control', 'readonly' => true,
+                        'placeholder' => 'Otomatis saat disimpan',
+                    ]) ?>
+                </div>
+            <?php endif ?>
             <?php if (in_array($entity, ['kelompok', 'jamaah'], true)): ?>
                 <div class="<?= $entity === 'jamaah' ? 'col-md-4' : 'col-sm-6' ?>">
                     <?= Html::label('Daerah', 'daerah_id', ['class' => 'form-label required']) ?>
@@ -41,6 +50,11 @@ $textareas = ['alamat_masjid', 'catatan', 'deskripsi'];
                 $jamaahGroup = $entity === 'jamaah' && $field === 'kelompok_id';
                 $width = $fullWidth ? 'col-12' : 'col-sm-6';
                 $required = $model->isAttributeRequired($field) || ($field === 'username' && $model->isNewRecord);
+                $posDaerah = $entity === 'pos' && $field === 'daerah_id';
+                $legacyScope = $posDaerah && $model->hasLegacyScope();
+                if ($posDaerah) {
+                    $required = !$legacyScope && ($model->isNewRecord || $model->getOldAttribute('daerah_id') !== null);
+                }
                 $input = ['id' => $field, 'class' => 'form-control', 'required' => $required];
                 if ($jamaahGroup) {
                     $width = 'col-md-4';
@@ -68,7 +82,11 @@ $textareas = ['alamat_masjid', 'catatan', 'deskripsi'];
                 ?>
                 <div class="<?= $width ?>">
                     <?= Html::label($label, $field, ['class' => 'form-label' . ($required ? ' required' : '')]) ?>
-                    <?php if ($choices !== null): ?>
+                    <?php if ($legacyScope): ?>
+                        <?= Html::textInput($field, $model->daerah?->nama_daerah ?? $model->desa?->daerah?->nama_daerah
+                            ?? $model->kelompok?->desa?->daerah?->nama_daerah ?? '—', $input + ['disabled' => true]) ?>
+                        <div class="form-hint">Pos lama ini menggunakan cakupan Desa atau Kelompok yang tersimpan.</div>
+                    <?php elseif ($choices !== null): ?>
                         <?= Html::dropDownList($field, $value, $choices, array_merge($input, [
                             'class' => 'form-select', 'prompt' => $required ? 'Pilih ' . $label : '—',
                             'options' => $optionAttributes[$field] ?? [],
@@ -81,7 +99,7 @@ $textareas = ['alamat_masjid', 'catatan', 'deskripsi'];
                     <?php if ($field === 'is_ready_taaruf'): ?>
                         <div class="form-hint">Jamaah mengelola persetujuan pencantuman sendiri melalui Privasi Saya.</div>
                     <?php endif ?>
-                    <?php if ($entity === 'desa' && $field === 'daerah_id' && !$choices): ?>
+                    <?php if (($entity === 'desa' || $posDaerah) && $field === 'daerah_id' && !$choices): ?>
                         <div class="form-hint"><?= Html::a('Tambah Daerah terlebih dahulu', ['admin/form', 'entity' => 'daerah']) ?></div>
                     <?php endif ?>
                 </div>

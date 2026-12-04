@@ -68,12 +68,11 @@ final class AdminMaster
             'class' => PosInfaq::class,
             'label' => 'Pos Infaq',
             'fields' => [
-                'kode_pos' => 'Kode pos', 'nama_pos' => 'Nama pos', 'jenis_pos' => 'Jenis pos',
-                'tingkat_penerima' => 'Tingkat penerima akhir', 'daerah_id' => 'Daerah', 'desa_id' => 'Desa',
-                'kelompok_id' => 'Kelompok', 'deskripsi' => 'Deskripsi', 'is_active' => 'Pos aktif',
+                'daerah_id' => 'Daerah', 'nama_pos' => 'Nama pos', 'jenis_pos' => 'Jenis pos',
+                'tingkat_penerima' => 'Tingkat penerima akhir', 'deskripsi' => 'Deskripsi', 'is_active' => 'Pos aktif',
             ],
             'columns' => [
-                'kode_pos' => 'Kode pos', 'nama_pos' => 'Nama pos', 'jenis_pos' => 'Jenis pos',
+                'kode_pos' => 'Kode pos', 'nama_pos' => 'Nama pos', 'daerah_id' => 'Daerah', 'jenis_pos' => 'Jenis pos',
                 'tingkat_penerima' => 'Tingkat penerima akhir', 'is_active' => 'Aktif',
             ],
         ],

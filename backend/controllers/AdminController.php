@@ -51,6 +51,12 @@ class AdminController extends BaseController
             $query->leftJoin(['daerah_induk' => Daerah::tableName()], '[[daerah_induk.id]] = [[desa_id.daerah_id]]');
             $select['daerah_induk'] = 'daerah_induk.nama_daerah';
         }
+        if ($entity === 'pos') {
+            $query->leftJoin(['kelompok_pos' => Kelompok::tableName()], '[[kelompok_pos.id]] = [[m.kelompok_id]]');
+            $query->leftJoin(['desa_pos' => Desa::tableName()], '[[desa_pos.id]] = COALESCE([[m.desa_id]], [[kelompok_pos.desa_id]])');
+            $query->leftJoin(['daerah_induk' => Daerah::tableName()], '[[daerah_induk.id]] = [[desa_pos.daerah_id]]');
+            $select['daerah_id'] = new Expression('COALESCE([[daerah_id.nama_daerah]], [[daerah_induk.nama_daerah]])');
+        }
         if ($entity === 'role') {
             foreach (['daerah_id', 'desa_id', 'kelompok_id'] as $field) {
                 [$related] = AdminMaster::LOOKUPS[$field];

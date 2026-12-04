@@ -27,7 +27,7 @@ Gunakan hasil pilot sebagai pengukuran awal. Catat waktu penyelesaian, jumlah da
 | Petugas Ta’aruf | Mengelola kriteria, rekomendasi, dan perkembangan proses secara privat untuk kandidat yang memenuhi syarat dan menyetujui pencantuman. |
 | Jamaah dengan akun | Mengelola persetujuan pencantuman Ta’aruf lewat **Privasi Saya**. Akses halaman ini untuk akun tanpa peran operator perlu diselesaikan sebelum modul dipakai. |
 
-Satu akun bisa memiliki beberapa peran. Sistem memakai satu peran aktif untuk setiap sesi dan menerapkan cakupan Kelompok, Desa, Daerah, atau Global. Global dikhususkan bagi Superadmin. Pusat adalah tingkat tujuan penyaluran infaq, sementara konfirmasi penerimaan di Pusat pada v14 ditangani petugas Keuangan dengan cakupan Daerah atau Superadmin sesuai aturan aplikasi. [Aturan akses](../common/services/ScopeAccess.php) · [Aturan penyaluran](../common/services/InfaqRoutingService.php)
+Satu akun bisa memiliki beberapa peran pada cakupan dan wilayah yang sama. Seluruh peran dalam cakupan tersebut dapat dipakai dari satu sesi. Cakupan yang tersedia adalah Kelompok, Desa, Daerah, dan Global. Global dikhususkan bagi Superadmin. Pusat adalah tingkat tujuan penyaluran infaq, sementara konfirmasi penerimaan di Pusat pada v14 ditangani petugas Keuangan dengan cakupan Daerah atau Superadmin sesuai aturan aplikasi. [Aturan akses](../common/services/ScopeAccess.php) · [Aturan penyaluran](../common/services/InfaqRoutingService.php)
 
 ## Ruang lingkup v14
 
@@ -39,7 +39,7 @@ Mulai dengan satu Desa yang mencakup dua Kelompok dan melibatkan petugas Daerah 
 
 | Tahap | Pelaksana UAT | Syarat lulus |
 | --- | --- | --- |
-| 1. Data induk dan akses | Superadmin dan perwakilan operator | Wilayah, akun, peran, dan pos siap. Operator dapat berganti peran, alamat publik dapat dibuka tanpa akun, dan data internal tidak tampil di halaman publik. Uji akses lintas wilayah lulus. |
+| 1. Data induk dan akses | Superadmin dan perwakilan operator | Wilayah, akun, peran, dan pos siap. Operator dapat membuka semua modul yang ditugaskan pada cakupannya. Alamat publik dapat dibuka tanpa akun dan hanya menampilkan informasi umum. Uji akses lintas wilayah lulus. |
 | 2. Presensi dan laporan | Operator Presensi dan perwakilan pengurus | Selesaikan satu kegiatan dari cetak kartu hingga ekspor. Jumlah catatan untuk setiap status cocok dengan catatan pembanding setelah sinkronisasi, termasuk ketika koneksi terputus dan catatan dikirim ulang. |
 | 3. Infaq | Petugas Keuangan dari tingkat yang ikut penyaluran | Selesaikan satu siklus penerimaan, penyaluran, pengeluaran dengan nota, dan rekap periode. Cocokkan saldo serta dana dalam perjalanan dengan catatan pembanding per pos dan tingkat kas. |
 | 4. Musyawarah dan kurikulum | Sekretaris serta operator Kurikulum Kelompok, Desa, dan Daerah | Selesaikan satu musyawarah dari undangan hingga notulensi dan periksa hasil kirim WhatsApp. Ajukan capaian dari ketiga sumber dan verifikasi dengan akun berwenang. |
@@ -53,7 +53,7 @@ Untuk setiap tahap, catat perangkat dan volume data, skenario yang dijalankan, h
 
 Superadmin Global dapat menambah Daerah, Desa, Kelompok atau masjid, akun jamaah, penceramah, peran, dan pos infaq. Perubahan status jamaah tercatat dalam histori. Dashboard merangkum jumlah jamaah, jadwal pengajian, musyawarah, dan transaksi infaq sesuai cakupan peran aktif.
 
-- **Uji penerimaan** — Superadmin dapat membuat wilayah dari Daerah hingga Kelompok, membuat akun, dan memberi akun tersebut dua peran. Setelah akun beralih peran, izin modul dan data yang tersedia mengikuti penugasan yang dipilih.
+- **Uji penerimaan** — Superadmin dapat membuat wilayah dari Daerah hingga Kelompok, membuat akun, dan memberi akun tersebut dua peran di wilayah yang sama. Akun dapat membuka kedua modul dalam satu sesi. Penugasan peran baru dengan cakupan atau wilayah berbeda ditolak.
 - **Uji penerimaan** — Operator yang mencoba membuka atau mengubah data di wilayah di luar penugasannya ditolak. Setelah Superadmin mengubah status jamaah menjadi nonaktif melalui mutasi, histori menyimpan status lama dan baru, lalu akun tersebut kehilangan akses.
 
 [Master Admin](../backend/controllers/AdminController.php) · [Akun dan peran](../backend/controllers/SiteController.php) · [Dashboard](../backend/controllers/DashboardController.php)
@@ -96,16 +96,20 @@ Operator Presensi membuat jadwal, membuka halaman pemindaian, dan memilih status
 
 ### F05 Penerimaan, penyaluran, dan pengeluaran infaq
 
-Operator Keuangan Kelompok mencatat shodaqoh berdasarkan jamaah dan pos. Untuk pos dengan tujuan di atas Kelompok, sistem membuat penyaluran melalui Desa dan, sesuai tujuan, Daerah serta Pusat. Setiap tahap bergerak dari `PENDING` ke `DISERAHKAN` lalu `DITERIMA`. Pengeluaran mengurangi saldo pada pos dan tingkat kas terkait dan memerlukan nota PDF, JPEG, atau PNG dengan ukuran maksimal 5 MB.
+Superadmin Global membuat Pos Infaq per Daerah. Sistem menetapkan kode dengan urutan tersendiri per tingkat penerima akhir di seluruh Daerah (`KLP-001`, `DS-001`, `DRH-001`, atau `PST-001`). Daerah dan tingkat penerima akhir terkunci setelah pos digunakan untuk transaksi.
+
+Operator Keuangan Kelompok mencatat shodaqoh berdasarkan jamaah dan pos. Untuk pos dengan tujuan di atas Kelompok, sistem membuat penyaluran melalui Desa dan, sesuai tujuan, Daerah serta Pusat. Desa dan Kelompok pada jalur penyaluran mengikuti wilayah jamaah. Setiap tahap bergerak dari `PENDING` ke `DISERAHKAN` lalu `DITERIMA`. Pengeluaran mengurangi saldo pada pos dan tingkat kas terkait dan memerlukan nota PDF, JPEG, atau PNG dengan ukuran maksimal 5 MB.
+
+Menu Keuangan memisahkan **Catat Sodaqoh** dan **Pengeluaran Kas**. Kedua daftar dan tab Penyaluran Berjenjang memakai DataTables. Penerimaan dapat dikoreksi atau dihapus selama dana belum diserahkan dan saldo mencukupi. Setelah penyerahan, periode dan keterangan masih bisa diperbarui. Pengeluaran kas ditambah atau diedit melalui dialog di halaman daftar. Pos Infaq yang dapat dipilih mengikuti tingkat penerima akhir dan wilayah kas. Tingkat dan wilayah kas operator terisi dari penugasan. Superadmin Global memilih tingkat dan wilayahnya mengikuti asal jamaah akun tersebut untuk pengeluaran baru.
 
 - **Uji penerimaan** — Penerimaan yang dikirim ulang dengan referensi transaksi sama menghasilkan satu transaksi. Untuk pos tujuan Pusat, konfirmasi penerimaan Desa dan Daerah masing-masing membuat satu tahap berikutnya. Petugas tujuan dapat mengonfirmasi setelah penyerahan tercatat.
 - **Uji penerimaan** — Pengeluaran melebihi saldo atau tanpa nota yang valid ditolak. Setelah pengeluaran sah dicatat, saldo berkurang sesuai nominal. Unduhan nota hanya tersedia untuk pengguna dengan peran dan cakupan yang sesuai.
+- **Uji penerimaan** — Hapus penerimaan yang salah pos saat rute masih `PENDING`, lalu catat pada pos yang benar. Pastikan rute lama hilang dari daftar dan saldo hanya memuat transaksi pengganti.
 
-**Usulan untuk pilot** — Petugas Keuangan dapat mengajukan koreksi nominal atau pos. Sebelum serah terima, pembatalan penerimaan harus menutup rute yang masih `PENDING` sebelum transaksi pengganti dicatat. Setelah dana diserahkan, catat koreksi melalui penyesuaian yang merujuk transaksi asal. Simpan alasan, pihak yang menyetujui, dan waktu koreksi. Jika pihak asal dan tujuan mencatat nominal berbeda, selisih diselesaikan sebelum tahap berikutnya dibuat.
+**Usulan untuk pilot** — Setelah dana diserahkan, sediakan koreksi melalui penyesuaian yang merujuk transaksi asal. Simpan alasan, pihak yang menyetujui, dan waktu koreksi. Jika pihak asal dan tujuan mencatat nominal berbeda, selisih diselesaikan sebelum tahap berikutnya dibuat.
 
 Rekap periode memuat saldo awal, penerimaan yang tercatat, dana yang diserahkan, pengeluaran, penyesuaian, dan saldo akhir per pos serta tingkat kas. Dana yang sudah diserahkan dan menunggu konfirmasi ditampilkan sebagai dana dalam perjalanan. Petugas yang ditunjuk pengurus memeriksa rekap terhadap catatan kas dan bukti serah terima sebelum menutup periode.
 
-- **Uji penerimaan usulan** — Batalkan penerimaan yang salah pos saat rute masih `PENDING`, lalu catat pada pos yang benar. Rute lama tidak dapat diserahkan dan hanya transaksi pengganti yang memengaruhi saldo akhir.
 - **Uji penerimaan usulan** — Simulasikan selisih saat penerimaan dan pastikan sistem menahan rute berikutnya sampai selisih diselesaikan. Uji penyesuaian atas transaksi yang sudah diterima, lalu cocokkan histori, saldo akhir, dan dana dalam perjalanan pada setiap tingkat dengan bukti yang sesuai. Pengajuan penyesuaian yang dikirim ulang tidak membukukan koreksi ganda.
 
 [Aturan kas dan penyaluran](../common/services/InfaqRoutingService.php) · [Bukti pengeluaran](../backend/controllers/KeuanganController.php)

@@ -2,28 +2,34 @@
 
 use backend\assets\TablerAsset;
 use backend\models\AdminMaster;
-use common\models\OperatorRoles;
 use common\services\ScopeAccess;
 use yii\helpers\{Html, Url};
 
 TablerAsset::register($this);
 $guest = Yii::$app->user->isGuest;
-$role = $guest ? null : ScopeAccess::currentRole();
-$roles = $guest ? [] : OperatorRoles::find()->where(['jamaah_id' => Yii::$app->user->id])->all();
-$isGlobalAdmin = $role && $role->role_type === 'SUPERADMIN' && $role->scope_level === 'GLOBAL';
+$assignments = $guest ? [] : ScopeAccess::assignedRoles();
+$roles = $guest ? [] : ScopeAccess::rolesInScope($assignments);
+$scope = $roles[0] ?? null;
+$roleTypes = array_column($roles, 'role_type');
+$isSuperadmin = in_array('SUPERADMIN', $roleTypes, true);
+$isGlobalAdmin = $isSuperadmin && $scope->scope_level === 'GLOBAL';
+$scopes = [];
+foreach ($assignments as $assignment) {
+    $scopes[$assignment->scopeKey()] ??= $assignment;
+}
 $controller = Yii::$app->controller->id;
 $route = Yii::$app->controller->route;
 $entity = Yii::$app->controller->actionParams['entity'] ?? 'daerah';
 
 $nav = [
-    ['Dashboard', 'dashboard/index', 'layout-dashboard'],
-    ['Privasi Saya', 'site/privacy', 'shield-lock'],
-    ['Sekretaris', 'sekretaris/index', 'notebook'],
-    ['Kurikulum', 'kurikulum/index', 'book'],
-    ['Presensi', 'presensi/index', 'calendar-check'],
-    ['Keuangan', 'keuangan/index', 'cash'],
-    ["Ta'aruf", 'taaruf/index', 'users'],
-    ['Laporan', 'laporan/index', 'file-export'],
+    ['Dashboard', 'dashboard/index', 'layout-dashboard', []],
+    ['Privasi Saya', 'site/privacy', 'shield-lock', []],
+    ['Sekretaris', 'sekretaris/index', 'notebook', ['SEKRETARIS']],
+    ['Kurikulum', 'kurikulum/index', 'book', ['KURIKULUM']],
+    ['Presensi', 'presensi/index', 'calendar-check', ['PRESENSI']],
+    ['Keuangan', 'keuangan/index', 'cash', ['KEUANGAN']],
+    ["Ta'aruf", 'taaruf/index', 'users', ['PERNIKAHAN_TAARUF']],
+    ['Laporan', 'laporan/index', 'file-export', ['SEKRETARIS', 'KURIKULUM', 'PRESENSI', 'KEUANGAN']],
 ];
 
 $this->beginPage();
@@ -53,7 +59,30 @@ $this->beginPage();
                 <i class="ti ti-x" aria-hidden="true"></i> Tutup menu
             </button>
             <nav class="app-nav" aria-label="Navigasi utama">
-                <?php foreach ($nav as [$label, $target, $icon]):
+                <?php foreach ($nav as [$label, $target, $icon, $allowed]):
+                    if ($allowed && !$isSuperadmin && !array_intersect($roleTypes, $allowed)) {
+                        continue;
+                    }
+                    if ($target === 'keuangan/index'): ?>
+                        <details class="app-nav-group" <?= $controller === 'keuangan' ? 'open' : '' ?>>
+                            <summary class="app-nav-link<?= $controller === 'keuangan' ? ' active' : '' ?>">
+                                <i class="ti ti-cash" aria-hidden="true"></i> Keuangan
+                                <i class="ti ti-chevron-down app-nav-chevron" aria-hidden="true"></i>
+                            </summary>
+                            <div class="app-nav-children">
+                                <?php foreach (['sodaqoh' => 'Catat Sodaqoh', 'pengeluaran' => 'Pengeluaran Kas'] as $section => $sectionLabel):
+                                    $active = $controller === 'keuangan'
+                                        && (str_starts_with($route, "keuangan/$section") || ($section === 'sodaqoh' && $route === 'keuangan/penyaluran'));
+                                    ?>
+                                    <a class="app-nav-link<?= $active ? ' active' : '' ?>" href="<?= Html::encode(Url::to(['keuangan/' . $section])) ?>"
+                                        <?= $active ? 'aria-current="page"' : '' ?>>
+                                        <?= Html::encode($sectionLabel) ?>
+                                    </a>
+                                <?php endforeach ?>
+                            </div>
+                        </details>
+                        <?php continue;
+                    endif;
                     $active = $target === $route || ($controller !== 'site' && str_starts_with($target, $controller . '/'));
                     ?>
                     <a class="app-nav-link<?= $active ? ' active' : '' ?>" href="<?= Html::encode(Url::to([$target])) ?>"
@@ -86,16 +115,25 @@ $this->beginPage();
             <?php if (!$guest): ?>
                 <div class="app-sidebar-account">
                     <div class="app-account-name"><?= Html::encode(Yii::$app->user->identity->nama_lengkap) ?></div>
-                    <?= Html::beginForm(['site/switch-role'], 'post', ['class' => 'mb-2']) ?>
-                    <label for="active-role" class="app-role-label">Peran aktif</label>
-                    <select id="active-role" name="role_id" class="form-select form-select-sm" onchange="this.form.submit()">
-                        <?php foreach ($roles as $item): ?>
-                            <option value="<?= (int) $item->id ?>" <?= $role->id == $item->id ? 'selected' : '' ?>>
-                                <?= Html::encode($item->role_type . ' · ' . $item->scope_level . ($item->scope_level === 'GLOBAL' ? '' : ' #' . ($item->kelompok_id ?: $item->desa_id ?: $item->daerah_id))) ?>
-                            </option>
-                        <?php endforeach ?>
-                    </select>
-                    <?= Html::endForm() ?>
+                    <?php if (count($scopes) > 1): ?>
+                        <?= Html::beginForm(['site/switch-role'], 'post', ['class' => 'mb-2']) ?>
+                        <label for="active-scope" class="app-role-label">Cakupan aktif</label>
+                        <select id="active-scope" name="role_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                            <?php foreach ($scopes as $key => $assignment): ?>
+                                <option value="<?= (int) $assignment->id ?>" <?= $scope->scopeKey() === $key ? 'selected' : '' ?>>
+                                    <?= Html::encode($assignment->scopeLabel()) ?>
+                                </option>
+                            <?php endforeach ?>
+                        </select>
+                        <?= Html::endForm() ?>
+                    <?php else: ?>
+                        <div class="app-role-label">Cakupan</div>
+                        <div class="mb-2"><?= Html::encode($scope->scopeLabel()) ?></div>
+                    <?php endif ?>
+                    <div class="app-role-label">Peran</div>
+                    <div class="mb-2"><?= Html::encode(implode(', ', array_map(
+                        static fn ($type) => ucwords(strtolower(str_replace('_', ' ', $type))), $roleTypes
+                    ))) ?></div>
                     <?= Html::beginForm(['site/logout'], 'post') ?>
                     <button class="app-nav-link app-logout" type="submit">
                         <i class="ti ti-logout" aria-hidden="true"></i> Keluar

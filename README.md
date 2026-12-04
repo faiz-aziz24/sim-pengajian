@@ -67,9 +67,9 @@ Konfigurasi lingkungan di atas ilustrasi; **jangan membuat kunci acak baru pada 
 
 ## 3. Role dan lingkup
 
-Role tercantum dalam `operator_roles`: `SEKRETARIS`, `KURIKULUM`, `PRESENSI`, `KEUANGAN`, `PERNIKAHAN_TAARUF`, `KEMATIAN_SOSIAL`, `SUPERADMIN`. Scope: `KELOMPOK`, `DESA`, `DAERAH`, `GLOBAL`. Hanya `SUPERADMIN` boleh `GLOBAL`. Session menyimpan pilihan role ID; pilihan selalu divalidasi ke database. Semua read/write utama menjalankan `ScopeAccess`, bukan mempercayai input ID wilayah dari browser.
+Tabel `operator_roles` menyimpan peran `SEKRETARIS`, `KURIKULUM`, `PRESENSI`, `KEUANGAN`, `PERNIKAHAN_TAARUF`, `KEMATIAN_SOSIAL`, dan `SUPERADMIN`. Satu akun dapat memiliki beberapa peran pada cakupan dan wilayah yang sama. Cakupan yang tersedia adalah `KELOMPOK`, `DESA`, `DAERAH`, dan `GLOBAL`. Cakupan `GLOBAL` khusus `SUPERADMIN`. Aplikasi memeriksa peran dan wilayah melalui `ScopeAccess`.
 
-Masuk sebagai admin global dan buka **Master Admin** untuk mengisi desa, kelompok, jamaah, pos infaq dan role operator. Role Switcher berada pada bagian kanan navbar. Pengguna tak dapat memberikan role untuk dirinya dari browser tanpa akses SUPERADMIN.
+Masuk sebagai Superadmin Global dan buka **Master Admin** untuk mengisi data dan memberi peran operator. Sidebar menampilkan modul sesuai seluruh peran akun pada wilayah tugasnya. Akun lama dengan penugasan di beberapa wilayah masih dapat memilih satu cakupan aktif dari sidebar.
 
 **Konvensi**: URL untuk akses data memakai nama controller dan action Yii2 (`/sekretaris/index`, `/presensi/scan?id=...` dan sejenisnya). Model `Jamaah` merupakan identity login dan memiliki password hash dari `Yii::$app->security`.
 
@@ -137,7 +137,7 @@ php yii migrate/history
 Lanjutkan dengan pengujian integrasi manual/otomatis yang belum dapat dijalankan pada lingkungan pembuatan:
 
 1. **Migrasi** pada MySQL 8 bersih; uji rollback hanya di DB disposable.
-2. **Login / otorisasi**: login role ganda; ganti role; 403 ketika mengakses data di luar Kelompok/Desa/Daerah; akses setelah role dicabut dan setelah akun nonaktif.
+2. **Login dan otorisasi** — Uji login dengan dua peran pada wilayah yang sama, akses kedua modul, penolakan akses lintas wilayah, pencabutan peran, dan akun nonaktif.
 3. **Musyawarah**: dokumen DRAFT tidak mengirim WA; APPROVED sekali hanya membuat satu antrean per peserta; undangan dan notulensi terpisah; worker dengan gateway tiruan.
 4. **Keuangan**: debit tidak boleh melebihi saldo; 3-hop ke Pusat; dua operator bersamaan tidak menggandakan penerimaan/penyerahan/pengeluaran; validasi bukti nota dan hak akses unduh.
 5. **PWA**: offline antrekan 100 event, refresh halaman, login ulang, lalu sync; idempotensi retry; akses kamera dan browser tanpa BarcodeDetector.

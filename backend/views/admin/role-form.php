@@ -38,7 +38,7 @@ $selected = $jamaah ? [
                     'data-territory-scope' => true, 'aria-describedby' => 'cakupan-hint',
                     'options' => ['GLOBAL' => ['disabled' => $model->role_type !== 'SUPERADMIN']],
                 ]) ?>
-                <div id="cakupan-hint" class="form-hint">Global mencakup seluruh wilayah dan tersedia untuk Superadmin.</div>
+                <div id="cakupan-hint" class="form-hint">Semua peran satu akun memakai cakupan dan wilayah yang sama. Global tersedia untuk Superadmin.</div>
             </div>
             <?= $this->render('/shared/_territory', ['level' => $model->scope_level, 'data' => $data, 'territories' => $territories]) ?>
             <div class="col-12">

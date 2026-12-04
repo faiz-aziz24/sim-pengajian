@@ -4,6 +4,11 @@ namespace common\models;
 /** Model for `pengeluaran_infaq`. Generated from the v14 schema, not editable by Gii. */
 class PengeluaranInfaq extends BaseModel
 {
+    public const CATEGORIES = [
+        'RENOVASI_FISIK', 'PEMBANGUNAN_MASJID', 'PEMBELIAN_ASET_TANAH', 'OPERASIONAL_PENGAJIAN',
+        'SANTUNAN_KEMATIAN', 'BANTUAN_SOSIAL', 'LAINNYA',
+    ];
+
     public static function tableName() { return 'pengeluaran_infaq'; }
     public function rules() { return [
             [['pos_infaq_id', 'tingkat_wilayah', 'nominal', 'kategori_pengeluaran', 'judul_pengeluaran', 'tanggal_pengeluaran', 'dicatat_by_jamaah_id'], 'required'],
@@ -12,7 +17,7 @@ class PengeluaranInfaq extends BaseModel
             [['judul_pengeluaran'], 'string', 'max' => 150],
             [['bukti_nota_path'], 'string', 'max' => 255],
             [['tingkat_wilayah'], 'in', 'range' => ['KELOMPOK','DESA','DAERAH','PUSAT']],
-            [['kategori_pengeluaran'], 'in', 'range' => ['RENOVASI_FISIK','PEMBANGUNAN_MASJID','PEMBELIAN_ASET_TANAH','OPERASIONAL_PENGAJIAN','SANTUNAN_KEMATIAN','BANTUAN_SOSIAL','LAINNYA']],
+            [['kategori_pengeluaran'], 'in', 'range' => self::CATEGORIES],
             [['tanggal_pengeluaran', 'created_at'], 'safe'],
             [['rincian_penggunaan'], 'string']
     ]; }

@@ -10,30 +10,62 @@ use common\models\OperatorRoles;
 /** Server-authoritative, fail-closed role + territorial data authorization. */
 class ScopeAccess
 {
-    public static function currentRole()
+    public static function assignedRoles(): array
     {
         if (!Yii::$app->has('user') || Yii::$app->user->isGuest) {
             throw new ForbiddenHttpException('Harap login.');
         }
-        $roles = OperatorRoles::find()->where(['jamaah_id' => Yii::$app->user->id])->orderBy(['id'=>SORT_ASC])->all();
-        if (!$roles) throw new ForbiddenHttpException('Akun belum memiliki peran operator.');
+        $roles = OperatorRoles::find()->where(['jamaah_id' => Yii::$app->user->id])->orderBy(['id' => SORT_ASC])->all();
+        $roles = array_values(array_filter($roles, static fn (OperatorRoles $role) => $role->scopeKey() !== null));
+        if (!$roles) {
+            throw new ForbiddenHttpException('Akun belum memiliki peran operator.');
+        }
+        return $roles;
+    }
+
+    public static function rolesInScope(?array $roles = null): array
+    {
+        $roles ??= self::assignedRoles();
         $selected = Yii::$app->has('session') ? Yii::$app->session->get('active_role_id') : null;
-        foreach ($roles as $role) if ((string)$role->id === (string)$selected) return $role;
-        if (Yii::$app->has('session')) Yii::$app->session->set('active_role_id',$roles[0]->id);
+        $scope = $roles[0]->scopeKey();
+        foreach ($roles as $role) {
+            if ((string) $role->id === (string) $selected) {
+                $scope = $role->scopeKey();
+                break;
+            }
+        }
+        return array_values(array_filter($roles, static fn (OperatorRoles $role) => $role->scopeKey() === $scope));
+    }
+
+    public static function currentRole(): OperatorRoles
+    {
+        $roles = self::rolesInScope();
+        foreach ($roles as $role) {
+            if ($role->role_type === 'SUPERADMIN') {
+                return $role;
+            }
+        }
         return $roles[0];
     }
     public static function requireRole($allowed)
     {
-        $role = static::currentRole();
-        if ($role->role_type !== 'SUPERADMIN' && !in_array($role->role_type, (array)$allowed, true)) {
-            throw new ForbiddenHttpException('Peran tidak memiliki izin untuk modul ini.');
+        $roles = self::rolesInScope();
+        foreach ($roles as $role) {
+            if ($role->role_type === 'SUPERADMIN') {
+                return $role;
+            }
         }
-        return $role;
+        foreach ($roles as $role) {
+            if (in_array($role->role_type, (array) $allowed, true)) {
+                return $role;
+            }
+        }
+        throw new ForbiddenHttpException('Akun tidak memiliki izin untuk modul ini pada cakupan aktif.');
     }
     public static function selectRole($roleId)
     {
         $role=OperatorRoles::findOne(['id'=>(int)$roleId, 'jamaah_id'=>Yii::$app->user->id]);
-        if (!$role) throw new ForbiddenHttpException('Peran tidak valid.');
+        if (!$role || $role->scopeKey() === null) throw new ForbiddenHttpException('Peran tidak valid.');
         Yii::$app->session->set('active_role_id',$role->id);
         return $role;
     }
@@ -44,7 +76,6 @@ class ScopeAccess
         $q=(new Query())->select('k.id')->from(['k'=>'kelompok'])->innerJoin(['d'=>'desa'],'d.id=k.desa_id');
         if ($role->scope_level==='DESA') $q->andWhere(['k.desa_id'=>$role->desa_id]);
         elseif ($role->scope_level==='DAERAH') $q->andWhere(['d.daerah_id'=>$role->daerah_id]);
-        elseif ($role->scope_level==='GLOBAL') return null;
         else throw new ForbiddenHttpException('Scope tidak dikenali.');
         return $q;
     }

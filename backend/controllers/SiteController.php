@@ -9,9 +9,21 @@ class SiteController extends Controller
 {
     public function actions(){return ['error'=>['class'=>\yii\web\ErrorAction::class]];}
     public function behaviors(){return ['verbs'=>['class'=>VerbFilter::class,'actions'=>['logout'=>['post'],'switch-role'=>['post'],'taaruf-consent'=>['post']]]];}
-    public function actionIndex(){if(Yii::$app->user->isGuest)return $this->redirect(['site/login']);$role=ScopeAccess::currentRole();
-        $routes=['SEKRETARIS'=>'sekretaris/index','KURIKULUM'=>'kurikulum/index','PRESENSI'=>'presensi/index','KEUANGAN'=>'keuangan/index','PERNIKAHAN_TAARUF'=>'taaruf/index'];
-        return $this->redirect([$routes[$role->role_type]??'dashboard/index']);}
+    public function actionIndex()
+    {
+        if (Yii::$app->user->isGuest) {
+            return $this->redirect(['site/login']);
+        }
+        $roles = ScopeAccess::rolesInScope();
+        if (count($roles) > 1) {
+            return $this->redirect(['dashboard/index']);
+        }
+        $routes = [
+            'SEKRETARIS' => 'sekretaris/index', 'KURIKULUM' => 'kurikulum/index',
+            'PRESENSI' => 'presensi/index', 'KEUANGAN' => 'keuangan/index', 'PERNIKAHAN_TAARUF' => 'taaruf/index',
+        ];
+        return $this->redirect([$routes[$roles[0]->role_type] ?? 'dashboard/index']);
+    }
     public function actionLogin(){
         if(!Yii::$app->user->isGuest)return $this->redirect(['site/index']);
         $error=null;

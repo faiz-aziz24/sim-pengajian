@@ -1,9 +1,59 @@
-<?php use yii\helpers\{Html,Url};$this->title='Keuangan · Infaq dan Penyaluran';$csrf=Html::hiddenInput(Yii::$app->request->csrfParam,Yii::$app->request->getCsrfToken()); ?>
-<div class="row row-cards"><div class="col-lg-4"><div class="card mb-3"><div class="card-header"><h3 class="card-title">Catat Shodaqoh Multi-Pos</h3></div><form method="post" action="<?= Url::to(['keuangan/receive']) ?>"><div class="card-body"><?= $csrf ?><input type="hidden" name="client_reference" value="<?= bin2hex(random_bytes(20)) ?>"><label class="form-label">Jamaah</label><select name="jamaah_id" class="form-select mb-2"><?php foreach($people as $j): ?><option value="<?= $j->id ?>"><?= Html::encode($j->nama_lengkap) ?></option><?php endforeach ?></select><label class="form-label">Pos Infaq</label><select name="pos_infaq_id" class="form-select mb-2"><?php foreach($positions as $pos): ?><option value="<?= $pos->id ?>"><?= Html::encode($pos->nama_pos) ?> (<?= Html::encode($pos->tingkat_penerima) ?>)</option><?php endforeach ?></select><label class="form-label">Nominal (Rp)</label><input type="number" name="nominal" class="form-control mb-2" step="0.01" min="0.01" required><label class="form-label">Periode YYYY-MM</label><input type="month" name="periode_bulan" class="form-control mb-2"><label class="form-label">Keterangan</label><textarea name="keterangan" class="form-control mb-2" maxlength="255"></textarea><button class="btn btn-primary">Simpan Penerimaan</button></div></form></div>
-<div class="card"><div class="card-header"><h3 class="card-title">Pengeluaran Kas + Bukti Nota</h3></div><form method="post" id="expense-create" enctype="multipart/form-data" action="<?= Url::to(['keuangan/expense']) ?>"><div class="card-body"><?= $csrf ?><label class="form-label">Pos</label><select name="pos_infaq_id" class="form-select mb-2"><?php foreach($positions as $pos): ?><option value="<?= $pos->id ?>"><?= Html::encode($pos->nama_pos) ?></option><?php endforeach ?></select><label class="form-label">Tingkat</label><select name="tingkat_wilayah" class="form-select mb-2"><?php foreach(['KELOMPOK','DESA','DAERAH','PUSAT'] as $x): ?><option><?= $x ?></option><?php endforeach ?></select>
-<?php foreach(['kelompok_id','desa_id','daerah_id'] as $f): ?><label class="form-label"><?= $f ?></label><input type="number" name="<?= $f ?>" value="<?= (int)$role->$f ?: '' ?>" class="form-control mb-2"><?php endforeach ?><label class="form-label">Kategori</label><select class="form-select mb-2" name="kategori_pengeluaran"><?php foreach(['RENOVASI_FISIK','PEMBANGUNAN_MASJID','PEMBELIAN_ASET_TANAH','OPERASIONAL_PENGAJIAN','SANTUNAN_KEMATIAN','BANTUAN_SOSIAL','LAINNYA'] as $x): ?><option><?= $x ?></option><?php endforeach ?></select><label class="form-label">Judul</label><input name="judul_pengeluaran" class="form-control mb-2" required><label class="form-label">Nominal</label><input type="number" min="0.01" step="0.01" name="nominal" class="form-control mb-2" required><label class="form-label">Tanggal</label><input name="tanggal_pengeluaran" type="date" class="form-control mb-2" value="<?= date('Y-m-d') ?>" required><label class="form-label">Bukti Nota PDF/JPG/PNG</label><input type="file" name="bukti_nota" class="form-control mb-2" accept="application/pdf,image/png,image/jpeg" required><label class="form-label">Rincian</label><textarea name="rincian_penggunaan" class="form-control mb-2"></textarea><button class="btn btn-primary mt-2">Catat Pengeluaran</button></div></form></div></div>
-<div class="col-lg-8"><div class="card mb-3"><div class="card-header"><h3 class="card-title">Pemasukan Terakhir</h3></div><div class="table-responsive"><table class="table card-table"><thead><tr><th>Jamaah</th><th>Pos</th><th>Nominal</th><th>Waktu</th></tr></thead><tbody><?php foreach($transactions as $t): ?><tr><td><?= Html::encode($t->jamaah->nama_lengkap??'-') ?></td><td><?= Html::encode($t->posInfaq->nama_pos??'-') ?></td><td class="text-end">Rp <?= number_format($t->nominal,0,',','.') ?></td><td><?= Html::encode($t->tanggal_transaksi) ?></td></tr><?php endforeach ?></tbody></table></div></div>
-<div class="card mb-3"><div class="card-header"><h3 class="card-title">Penyaluran Berjenjang</h3></div><div class="table-responsive"><table class="table card-table"><thead><tr><th>Asal → Tujuan</th><th>Nominal</th><th>Status</th><th>Aksi</th></tr></thead><tbody><?php foreach($routes as $r): ?><tr><td><?= Html::encode($r->tingkat_asal.' → '.$r->tingkat_tujuan) ?></td><td>Rp <?= number_format($r->nominal,0,',','.') ?></td><td><span class="badge bg-blue-lt"><?= Html::encode($r->status_penyaluran) ?></span></td><td><?php if($r->status_penyaluran!=='DITERIMA'): ?><form method="post" action="<?= Url::to(['keuangan/handover','id'=>$r->id]) ?>"><?= $csrf ?><input type="hidden" name="action_type" value="<?= $r->status_penyaluran==='PENDING'?'handover':'receive' ?>"><button class="btn btn-sm btn-outline-primary"><?= $r->status_penyaluran==='PENDING'?'Serahkan':'Konfirmasi Terima' ?></button></form><?php endif ?></td></tr><?php endforeach ?></tbody></table></div></div>
-<div class="card"><div class="card-header"><h3 class="card-title">Pengeluaran Terakhir</h3></div><div class="table-responsive"><table class="table card-table"><thead><tr><th>Keterangan</th><th>Nominal</th><th>Tanggal</th><th>Bukti</th></tr></thead><tbody><?php foreach($expenses as $e): ?><tr><td><?= Html::encode($e->judul_pengeluaran) ?></td><td>Rp <?= number_format($e->nominal,0,',','.') ?></td><td><?= Html::encode($e->tanggal_pengeluaran) ?></td><td><a href="<?= Url::to(['keuangan/nota','id'=>$e->id]) ?>" class="btn btn-sm btn-outline-secondary">Unduh Nota</a></td></tr><?php endforeach ?></tbody></table></div></div></div></div>
+<?php
 
-<?php $this->registerJs("document.querySelector('#expense-create')?.addEventListener('submit',function(){const lv=this.querySelector('[name=tingkat_wilayah]').value;['kelompok_id','desa_id','daerah_id'].forEach(k=>{if(k!==lv.toLowerCase()+'_id')this.querySelector('[name='+k+']').value='';});});"); ?>
+use backend\assets\AdminTableAsset;
+use backend\assets\PengeluaranFormAsset;
+use yii\helpers\{Html, Url};
+
+$this->title = $section === 'pengeluaran' ? 'Pengeluaran Kas' : 'Catat Sodaqoh';
+AdminTableAsset::register($this);
+if ($section === 'pengeluaran') {
+    PengeluaranFormAsset::register($this);
+}
+?>
+<?php if ($section !== 'pengeluaran'): ?>
+    <nav class="nav nav-tabs mb-3" aria-label="Sodaqoh">
+        <?php foreach (['sodaqoh' => 'Penerimaan', 'penyaluran' => 'Penyaluran Berjenjang'] as $tab => $label): ?>
+            <?= Html::a($label, ['keuangan/' . $tab], [
+                'class' => 'nav-link' . ($section === $tab ? ' active' : ''),
+                'aria-current' => $section === $tab ? 'page' : null,
+            ]) ?>
+        <?php endforeach ?>
+    </nav>
+<?php endif ?>
+<?php if ($section === 'pengeluaran'): ?>
+    <div class="alert alert-success" role="status" data-expense-success hidden></div>
+<?php endif ?>
+<div class="card">
+    <?php if ($section === 'pengeluaran' || ($section === 'sodaqoh' && $canRecord)): ?>
+        <div class="card-header justify-content-end">
+            <?= Html::a($section === 'sodaqoh' ? 'Tambah Sodaqoh' : 'Tambah Pengeluaran',
+                ['keuangan/' . $section . '-form'], ['class' => 'btn btn-primary', 'data-expense-open' => $section === 'pengeluaran']) ?>
+        </div>
+    <?php endif ?>
+    <div class="card-body">
+        <p id="admin-table-status" class="text-secondary" role="status">Memuat daftar data…</p>
+        <div class="table-responsive">
+            <table class="table table-vcenter table-hover w-100" data-order-desc="0"
+                data-admin-table="<?= Html::encode(Url::to(['keuangan/data', 'section' => $section])) ?>">
+                <thead>
+                    <tr>
+                        <?php foreach ($columns as $field => $label): ?>
+                            <th scope="col" data-field="<?= Html::encode($field) ?>"><?= Html::encode($label) ?></th>
+                        <?php endforeach ?>
+                        <th scope="col" data-field="actions">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+<?php if ($section === 'pengeluaran'): ?>
+    <dialog class="expense-dialog card" aria-labelledby="expense-dialog-title" data-expense-dialog>
+        <div class="card-header justify-content-between">
+            <h2 id="expense-dialog-title" class="card-title">Pengeluaran Kas</h2>
+            <button type="button" class="btn-close" aria-label="Tutup formulir" data-expense-close autofocus></button>
+        </div>
+        <div data-expense-content></div>
+    </dialog>
+<?php endif ?>
