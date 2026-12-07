@@ -2,17 +2,19 @@
 
 use backend\assets\TablerAsset;
 use backend\models\AdminMaster;
+use common\services\PpgAksesKelas;
 use common\services\ScopeAccess;
 use yii\helpers\{Html, Url};
 
 TablerAsset::register($this);
 $guest = Yii::$app->user->isGuest;
-$assignments = $guest ? [] : ScopeAccess::assignedRoles();
-$roles = $guest ? [] : ScopeAccess::rolesInScope($assignments);
+$assignments = $guest ? [] : ScopeAccess::assignedRoles(true);
+$roles = $assignments ? ScopeAccess::rolesInScope($assignments) : [];
 $scope = $roles[0] ?? null;
 $roleTypes = array_column($roles, 'role_type');
 $isSuperadmin = in_array('SUPERADMIN', $roleTypes, true);
 $isGlobalAdmin = $isSuperadmin && $scope->scope_level === 'GLOBAL';
+$assignedPpg = !$guest && !$isSuperadmin && !in_array('KURIKULUM', $roleTypes, true) && PpgAksesKelas::hasAssignment();
 $scopes = [];
 foreach ($assignments as $assignment) {
     $scopes[$assignment->scopeKey()] ??= $assignment;
@@ -26,6 +28,8 @@ $nav = [
     ['Privasi Saya', 'site/privacy', 'shield-lock', []],
     ['Sekretaris', 'sekretaris/index', 'notebook', ['SEKRETARIS']],
     ['Kurikulum', 'kurikulum/index', 'book', ['KURIKULUM']],
+    ['Kurikulum & Evaluasi PPG', 'ppg/index', 'school', ['KURIKULUM']],
+    ['Kelas PPG', 'ppg-operasional/index', 'list-check', ['KURIKULUM']],
     ['Presensi', 'presensi/index', 'calendar-check', ['PRESENSI']],
     ['Keuangan', 'keuangan/index', 'cash', ['KEUANGAN']],
     ["Ta'aruf", 'taaruf/index', 'users', ['PERNIKAHAN_TAARUF']],
@@ -60,7 +64,11 @@ $this->beginPage();
             </button>
             <nav class="app-nav" aria-label="Navigasi utama">
                 <?php foreach ($nav as [$label, $target, $icon, $allowed]):
-                    if ($allowed && !$isSuperadmin && !array_intersect($roleTypes, $allowed)) {
+                    $assignedClassLink = $target === 'ppg-operasional/index' && $assignedPpg;
+                    if (!$roles && ($guest || ($target !== 'site/privacy' && !$assignedClassLink))) {
+                        continue;
+                    }
+                    if ($allowed && !$isSuperadmin && !$assignedClassLink && !array_intersect($roleTypes, $allowed)) {
                         continue;
                     }
                     if ($target === 'keuangan/index'): ?>
@@ -126,14 +134,16 @@ $this->beginPage();
                             <?php endforeach ?>
                         </select>
                         <?= Html::endForm() ?>
-                    <?php else: ?>
+                    <?php elseif ($scope): ?>
                         <div class="app-role-label">Cakupan</div>
                         <div class="mb-2"><?= Html::encode($scope->scopeLabel()) ?></div>
                     <?php endif ?>
-                    <div class="app-role-label">Peran</div>
-                    <div class="mb-2"><?= Html::encode(implode(', ', array_map(
-                        static fn ($type) => ucwords(strtolower(str_replace('_', ' ', $type))), $roleTypes
-                    ))) ?></div>
+                    <?php if ($roles): ?>
+                        <div class="app-role-label">Peran</div>
+                        <div class="mb-2"><?= Html::encode(implode(', ', array_map(
+                            static fn ($type) => ucwords(strtolower(str_replace('_', ' ', $type))), $roleTypes
+                        ))) ?></div>
+                    <?php endif ?>
                     <?= Html::beginForm(['site/logout'], 'post') ?>
                     <button class="app-nav-link app-logout" type="submit">
                         <i class="ti ti-logout" aria-hidden="true"></i> Keluar

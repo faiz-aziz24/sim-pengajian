@@ -14,8 +14,8 @@ class TaarufController extends BaseController
     public function actionCreate(){ $this->onlyPost();$male=ScopeAccess::requireJamaah(Yii::$app->request->post('pria_jamaah_id'));
         $female=ScopeAccess::requireJamaah(Yii::$app->request->post('wanita_jamaah_id'));
         foreach([$male,$female] as $j){
-            if(!$j->is_ready_taaruf || !$j->taaruf_consent_at || !$j->is_active || $j->status_pernikahan!=='BELUM_MENIKAH' || $j->status_jamaah!=='AKTIF' || !$j->tanggal_lahir || strtotime($j->tanggal_lahir)>strtotime('-18 years'))
-                throw new \yii\web\ForbiddenHttpException('Kandidat tidak memenuhi persyaratan persetujuan dan usia dewasa.');
+            if (!TaarufService::eligible($j))
+                throw new \yii\web\ForbiddenHttpException('Kandidat harus memiliki foto profil aktif dan memenuhi syarat Ta’aruf.');
         }
         if($male->jenis_kelamin!=='L'||$female->jenis_kelamin!=='P'||($male->keluarga_id && $male->keluarga_id==$female->keluarga_id))throw new \yii\web\BadRequestHttpException('Pasangan tidak valid.');
         $males=[];foreach(TaarufService::candidates('L',100) as $r)$males[$r['id']]=$r;
@@ -33,7 +33,7 @@ class TaarufController extends BaseController
     {
         $this->onlyPost();$id=(int)Yii::$app->request->post('jamaah_id');
         $j=ScopeAccess::requireJamaah($id);
-        if(!$j->is_ready_taaruf || !$j->taaruf_consent_at)throw new \yii\web\ForbiddenHttpException('Hanya jamaah yang menyetujui proses taaruf.' );
+        if (!TaarufService::eligible($j)) throw new \yii\web\ForbiddenHttpException('Kriteria hanya dapat diisi untuk kandidat yang memenuhi syarat Ta’aruf.');
         $m=KriteriaTaaruf::findOne(['jamaah_id'=>$id]) ?: new KriteriaTaaruf();
         $m->jamaah_id=$id;
         foreach(['min_usia','max_usia','min_presensi_pct','min_materi_pct','catatan_kriteria'] as $f)if(Yii::$app->request->post($f)!==null)$m->$f=Yii::$app->request->post($f);

@@ -53,6 +53,8 @@ Untuk setiap tahap, catat perangkat dan volume data, skenario yang dijalankan, h
 
 Superadmin Global dapat menambah Daerah, Desa, Kelompok atau masjid, akun jamaah, penceramah, peran, dan pos infaq. Perubahan status jamaah tercatat dalam histori. Dashboard merangkum jumlah jamaah, jadwal pengajian, musyawarah, dan transaksi infaq sesuai cakupan peran aktif.
 
+Master Keluarga menyimpan satu data per nomor KK beserta anggota dan kepala keluarga. KK bersifat opsional pada formulir Jamaah. Superadmin dapat memilih KK yang sudah ada atau memasukkan KK baru dari modal dan menyimpannya bersama data jamaah. Foto profil opsional untuk pendataan. Penggantian foto menambahkan riwayat bertanggal yang tersedia bagi pemilik akun dan Superadmin Global.
+
 - **Uji penerimaan** — Superadmin dapat membuat wilayah dari Daerah hingga Kelompok, membuat akun, dan memberi akun tersebut dua peran di wilayah yang sama. Akun dapat membuka kedua modul dalam satu sesi. Penugasan peran baru dengan cakupan atau wilayah berbeda ditolak.
 - **Uji penerimaan** — Operator yang mencoba membuka atau mengubah data di wilayah di luar penugasannya ditolak. Setelah Superadmin mengubah status jamaah menjadi nonaktif melalui mutasi, histori menyimpan status lama dan baru, lalu akun tersebut kehilangan akses.
 
@@ -79,6 +81,24 @@ Pengurus Kurikulum Daerah menetapkan target materi. Operator Kurikulum mengajuka
 - **Uji penerimaan** — Hanya capaian terverifikasi yang masuk perhitungan skor materi Ta’aruf.
 
 [Alur Kurikulum](../backend/controllers/KurikulumController.php) · [Perhitungan skor materi](../common/services/TaarufService.php)
+
+### F03a Kurikulum & Evaluasi PPG
+
+Modul PPG menyediakan master 17 jenjang dalam 4 fase, Semester 1 dan 2, katalog materi Tri Sukses Generus, dan lima domain indikator rapor. Superadmin Global mengelola versi kurikulum, acuan, katalog, serta indikator rapor. Peran Kurikulum Daerah atau Kelompok mengubah target milik cakupannya. Peran Desa melihat acuan dan target Daerah induknya.
+
+- **Uji penerimaan** — Pilih versi, jenjang, dan semester di daftar target. Ketika PPG Kelompok menyimpan penyesuaian, target itu langsung dipakai di kelompok tersebut. Kelompok lain memilih target Daerah induknya atau acuan yang tersedia. Hapus penyesuaian untuk memakai target induk lagi.
+- **Uji penerimaan** — Simpan target dengan strategi, basis JPL, dan beberapa rentang Juz atau surat. Verifikasi bahwa indikator rapor dikelompokkan per jenjang, semester, dan domain. Contoh PAUD dan Praremaja 1 berstatus draf untuk pemeriksaan pedoman.
+
+**Operasional kelas PPG.** Superadmin menerbitkan versi kurikulum dan mengaktifkan satu periode tahun ajaran dan semester. Pengelola Kelompok membuat kelas, menetapkan wali atau muballigh dari kelompok yang sama, lalu menautkan jamaah aktif berstatus Belum Menikah. Setiap jamaah memiliki paling banyak satu kelas per periode. Saat kelas dibuat, target efektif dan indikator disalin sebagai acuan kelas. Acuan dapat disegarkan sebelum jurnal, progres, atau nilai dicatat.
+
+- **Uji penerimaan** — Plot beberapa generus sekaligus. Uji penolakan jamaah di luar kelompok, jamaah menikah atau pernah menikah menurut status tersimpan, dan jamaah yang sudah diplotting di kelas lain pada semester yang sama. Pengampu yang ditugaskan dapat membuka kelas dan mengisi jurnal serta matriks dari akunnya.
+- **Uji penerimaan** — Catat jurnal harian untuk target kelas dan jurnal mingguan untuk kegiatan suplementer. Perbarui progres Hafalan, Bacaan, atau Makna melalui matriks Belum Mulai, Proses, dan Lancar/Tuntas. Masukkan nilai Likert 1–5 pada beberapa generus sekaligus dan periksa hasil setelah halaman dimuat ulang. Satu sel di luar kelas atau di luar skala membatalkan seluruh penyimpanan. Periode nonaktif tersedia untuk membaca catatan.
+
+**Monitoring dan rapor.** Operator Kurikulum memantau persentase Bacaan, Makna, dan Hafalan di wilayah tugasnya. Ketuntasan dihitung dari butir Lancar/Tuntas dibandingkan seluruh pasangan generus dan butir yang ditugaskan. Grafik membandingkan rata-rata nilai terisi per domain, jenjang atau fase, dan semester. Indikator dengan skor 1–2 ditampilkan dalam bentuk agregat untuk pembinaan.
+
+- **Uji penerimaan** — Unduh Lembar Prestasi per generus dari kelas. PDF menampilkan identitas, kolom skor 5–1, rekap per aspek, presensi pengajian, catatan perkembangan, dan tiga kolom tanda tangan. Rekap Hadir, Izin, Sakit, dan Alpa mengikuti tanggal jadwal dalam periode kelas dan mengecualikan kegiatan yang dibatalkan. PDF ditandai draf sampai semua indikator di kelima aspek terisi. Predikat memakai pembulatan rata-rata dari lima aspek berbobot sama. Periksa bahwa akses ke laporan dan PDF mengikuti wilayah serta penugasan kelas.
+
+[Master PPG](../backend/controllers/PpgController.php) · [Skema](../console/migrations/ppg/schema.sql) · [Data awal](../console/migrations/ppg/seed.sql) · [Monitoring dan rapor](../backend/controllers/PpgLaporanController.php)
 
 ### F04 Jadwal pengajian dan presensi QR
 
@@ -116,14 +136,14 @@ Rekap periode memuat saldo awal, penerimaan yang tercatat, dana yang diserahkan,
 
 ### F06 Persetujuan dan proses Ta’aruf
 
-Jamaah berusia 18 tahun ke atas dapat memberi dan mencabut persetujuan sendiri melalui **Privasi Saya**. Layout halaman tersebut saat ini memerlukan peran operator. Daftar kandidat dibatasi pada jamaah aktif, belum menikah, dan siap dengan persetujuan yang tercatat. Petugas Ta’aruf memeriksa kriteria kedua kandidat sebelum mencatat rekomendasi. Skor yang dipakai v14 terdiri dari presensi 35%, capaian materi terverifikasi 35%, dan kedisiplinan shodaqoh rutin 30%. Komponen terakhir memakai jumlah bulan tercatat untuk jamaah berpenghasilan dan memberi skor penuh bagi jamaah tanpa penghasilan. Nominal sumbangan dikecualikan dari perhitungan.
+Jamaah berusia 18 tahun ke atas dapat memberi dan mencabut persetujuan sendiri melalui **Privasi Saya**, termasuk akun tanpa peran operator. Daftar kandidat dibatasi pada jamaah aktif, belum menikah, dan siap dengan persetujuan yang tercatat serta foto profil aktif. Petugas Ta’aruf dapat melihat foto aktif kandidat dalam cakupannya dan memeriksa kriteria kedua kandidat sebelum mencatat rekomendasi. Skor yang dipakai v14 terdiri dari presensi 35%, capaian materi terverifikasi 35%, dan kedisiplinan shodaqoh rutin 30%. Komponen terakhir memakai jumlah bulan tercatat untuk jamaah berpenghasilan dan memberi skor penuh bagi jamaah tanpa penghasilan. Nominal sumbangan dikecualikan dari perhitungan.
 
-- **Uji penerimaan** — Kandidat yang belum dewasa, nonaktif, sudah menikah, tanpa persetujuan aktif, atau di luar cakupan petugas tidak muncul pada daftar yang bersangkutan. Setelah persetujuan dicabut, kandidat tidak dapat digunakan untuk rekomendasi baru.
+- **Uji penerimaan** — Kandidat yang belum dewasa, nonaktif, sudah menikah, tanpa persetujuan atau foto profil aktif, atau di luar cakupan petugas tidak muncul pada daftar yang bersangkutan. Setelah persetujuan dicabut, kandidat tidak dapat digunakan untuk rekomendasi baru.
+- **Uji penerimaan** — Login sebagai jamaah dewasa tanpa peran operator, unggah foto, lalu beri dan cabut persetujuan. Ganti foto dan periksa bahwa foto aktif berubah serta riwayat foto tetap dapat dibuka oleh pemilik akun.
 - **Uji penerimaan** — Pasangan yang memenuhi kriteria kedua pihak dapat dicatat sebagai `REKOMENDASI`. Petugas dapat melanjutkan ke `PENGAJUAN`, `PROSES_TAARUF`, dan `DISETUJUI` atau membatalkan dari tahap yang masih berjalan. Catatan pembina dan keputusan hanya dapat diakses petugas berwenang.
 
-**Usulan untuk pilot** — Sediakan **Privasi Saya** bagi jamaah tanpa peran operator. Saat salah satu pihak mencabut persetujuan, hentikan kemajuan proses aktif dan beri petugas berwenang cara menutupnya. Batasi akses riwayat sesuai kebijakan retensi yang disahkan pengurus.
+**Usulan untuk pilot** — Saat salah satu pihak mencabut persetujuan, hentikan kemajuan proses aktif dan beri petugas berwenang cara menutupnya. Batasi akses riwayat proses sesuai kebijakan retensi yang disahkan pengurus.
 
-- **Uji penerimaan usulan** — Login sebagai jamaah dewasa tanpa peran operator. Beri dan cabut persetujuan sendiri, lalu coba mengakses daftar kandidat dan mengubah persetujuan akun lain. Kedua upaya tersebut harus ditolak.
 - **Uji penerimaan usulan** — Cabut persetujuan salah satu kandidat pada tahap `PENGAJUAN`. Pastikan rekomendasi baru dan kelanjutan kasus tersebut ditolak serta petugas berwenang dapat menutup kasus sesuai prosedur.
 
 [Persetujuan akun](../backend/controllers/SiteController.php) · [Layout backend](../backend/views/layouts/main.php) · [Kandidat dan skor](../common/services/TaarufService.php) · [Proses Ta’aruf](../backend/controllers/TaarufController.php)

@@ -18,7 +18,7 @@ class AuditBehavior extends Behavior
     public function deleted() { $this->write('DELETE',$this->old,[]); }
     private function write($action,$old,$new) {
         if ($this->owner instanceof AuditLog) return;
-        $sensitive = ['password_hash','auth_key','nik','no_telepon','alasan_keputusan','catatan_pembina','isi_pesan'];
+        $sensitive = ['password_hash','auth_key','nik','no_kk','alamat_domisili','no_telepon','alasan_keputusan','catatan_pembina','isi_pesan'];
         foreach ($sensitive as $key) { if (array_key_exists($key,$old)) $old[$key]='[REDACTED]'; if (array_key_exists($key,$new)) $new[$key]='[REDACTED]'; }
         $user = Yii::$app->has('user') && !Yii::$app->user->isGuest ? Yii::$app->user->id : null;
         $request = Yii::$app->has('request') && Yii::$app->request instanceof \yii\web\Request ? Yii::$app->request : null;

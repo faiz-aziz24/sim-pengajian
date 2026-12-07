@@ -10,14 +10,14 @@ use common\models\OperatorRoles;
 /** Server-authoritative, fail-closed role + territorial data authorization. */
 class ScopeAccess
 {
-    public static function assignedRoles(): array
+    public static function assignedRoles(bool $allowEmpty = false): array
     {
         if (!Yii::$app->has('user') || Yii::$app->user->isGuest) {
             throw new ForbiddenHttpException('Harap login.');
         }
         $roles = OperatorRoles::find()->where(['jamaah_id' => Yii::$app->user->id])->orderBy(['id' => SORT_ASC])->all();
         $roles = array_values(array_filter($roles, static fn (OperatorRoles $role) => $role->scopeKey() !== null));
-        if (!$roles) {
+        if (!$roles && !$allowEmpty) {
             throw new ForbiddenHttpException('Akun belum memiliki peran operator.');
         }
         return $roles;

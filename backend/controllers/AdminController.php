@@ -3,13 +3,13 @@
 namespace backend\controllers;
 
 use backend\models\{AdminMaster, JamaahOptions, ServerDataTable};
-use common\models\{BaseModel, Daerah, Desa, HistoriMutasiJamaah, Jamaah, Kelompok, OperatorRoles};
-use common\services\{ScopeAccess, TerritoryDirectory};
+use common\models\{BaseModel, Daerah, Desa, HistoriMutasiJamaah, Jamaah, Keluarga, Kelompok, OperatorRoles, RiwayatFotoJamaah};
+use common\services\{FotoJamaahService, KeluargaService, ScopeAccess, TerritoryDirectory};
 use Yii;
 use yii\base\UserException;
 use yii\db\{Expression, IntegrityException, Query};
 use yii\validators\DateValidator;
-use yii\web\{BadRequestHttpException, ForbiddenHttpException, NotFoundHttpException};
+use yii\web\{BadRequestHttpException, ForbiddenHttpException, NotFoundHttpException, UploadedFile};
 
 class AdminController extends BaseController
 {
@@ -51,6 +51,9 @@ class AdminController extends BaseController
             $query->leftJoin(['daerah_induk' => Daerah::tableName()], '[[daerah_induk.id]] = [[desa_id.daerah_id]]');
             $select['daerah_induk'] = 'daerah_induk.nama_daerah';
         }
+        if ($entity === 'keluarga') {
+            $select['jumlah_anggota'] = new Expression('(SELECT COUNT(*) FROM {{jamaah}} j WHERE j.keluarga_id = m.id)');
+        }
         if ($entity === 'pos') {
             $query->leftJoin(['kelompok_pos' => Kelompok::tableName()], '[[kelompok_pos.id]] = [[m.kelompok_id]]');
             $query->leftJoin(['desa_pos' => Desa::tableName()], '[[desa_pos.id]] = COALESCE([[m.desa_id]], [[kelompok_pos.desa_id]])');
@@ -85,7 +88,8 @@ class AdminController extends BaseController
             $model->loadDefaultValues();
         }
 
-        if (Yii::$app->request->isPost && $this->saveRecord($model, $master['fields'])) {
+        $newFamily = $model instanceof Jamaah ? $this->inlineFamily() : null;
+        if (Yii::$app->request->isPost && $this->saveRecord($model, $master['fields'], $newFamily)) {
             return $this->ok($id === null ? 'Data berhasil ditambahkan.' : 'Perubahan berhasil disimpan.', ['admin/index', 'entity' => $entity]);
         }
 
@@ -99,6 +103,7 @@ class AdminController extends BaseController
         if ($entity === 'role') {
             unset($lookups['jamaah_id']);
         }
+        unset($lookups['kepala_keluarga_id']);
         $options = [];
         $optionAttributes = [];
         $parentIds = [];
@@ -115,6 +120,11 @@ class AdminController extends BaseController
                 $optionAttributes[$field][$item['id']] = ['data-parent-id' => $item[$parentField]];
                 $parentIds[$field][$item['id']] = $item[$parentField];
             }
+        }
+        $members = [];
+        if ($model instanceof Keluarga && !$model->isNewRecord) {
+            $members = $model->anggota;
+            $options['kepala_keluarga_id'] = array_column($members, 'nama_lengkap', 'id');
         }
 
         $currentDesa = match ($entity) {
@@ -141,7 +151,8 @@ class AdminController extends BaseController
             return $this->render('role-form', compact('model', 'territories', 'data'));
         }
 
-        return $this->render('form', compact('entity', 'master', 'model', 'options', 'optionAttributes', 'selectedDaerah', 'selectedDesa'));
+        return $this->render('form', compact('entity', 'master', 'model', 'options', 'optionAttributes',
+            'selectedDaerah', 'selectedDesa', 'members', 'newFamily'));
     }
 
     public function actionRoleJamaah()
@@ -175,7 +186,7 @@ class AdminController extends BaseController
         $class = $this->master($entity)['class'];
         $route = ['admin/index', 'entity' => $entity];
         try {
-            Yii::$app->db->transaction(function () use ($class, $entity, $id) {
+            $photos = Yii::$app->db->transaction(function () use ($class, $entity, $id) {
                 $model = $this->findRecord($class, $id, true);
                 if (($entity === 'jamaah' && (string) $model->id === (string) Yii::$app->user->id)
                     || ($entity === 'role' && (string) $model->id === (string) ScopeAccess::currentRole()->id)) {
@@ -184,9 +195,11 @@ class AdminController extends BaseController
                 if ($this->hasReferences($model)) {
                     throw new UserException('Data masih digunakan oleh catatan lain. Pindahkan relasi yang diperlukan sebelum menghapus.');
                 }
+                $files = $model instanceof Jamaah ? $model->getRiwayatFoto()->select('nama_berkas')->column() : [];
                 if (!$model->delete()) {
                     throw new UserException('Data tidak dapat dihapus.');
                 }
+                return $files;
             });
         } catch (NotFoundHttpException $exception) {
             throw $exception;
@@ -194,6 +207,9 @@ class AdminController extends BaseController
             return $this->handle(new UserException('Data masih digunakan oleh catatan lain.'), $route);
         } catch (\Throwable $exception) {
             return $this->handle($exception, $route);
+        }
+        foreach ($photos as $file) {
+            FotoJamaahService::discard($file);
         }
 
         return $this->ok('Data berhasil dihapus.', $route);
@@ -262,7 +278,19 @@ class AdminController extends BaseController
         return $model;
     }
 
-    private function saveRecord(BaseModel $model, array $fields): bool
+    private function inlineFamily(): ?Keluarga
+    {
+        $number = Yii::$app->request->post('keluarga_baru_no_kk', '');
+        $address = Yii::$app->request->post('keluarga_baru_alamat', '');
+        if (!is_string($number) || !is_string($address)) {
+            throw new BadRequestHttpException('Format data KK tidak valid.');
+        }
+        $number = trim($number);
+        $address = trim($address);
+        return $number === '' && $address === '' ? null : new Keluarga(['no_kk' => $number, 'alamat_domisili' => $address ?: null]);
+    }
+
+    private function saveRecord(BaseModel $model, array $fields, ?Keluarga $newFamily): bool
     {
         $input = Yii::$app->request->post();
         foreach (array_keys($fields) as $field) {
@@ -305,6 +333,14 @@ class AdminController extends BaseController
             $model->addError('desa_id', 'Desa induk harus berada di Daerah yang dipilih.');
         }
         if ($model instanceof Jamaah) {
+            if ($newFamily) {
+                if ($model->keluarga_id !== null) {
+                    $model->addError('keluarga_id', 'Pilih KK yang sudah ada atau tambahkan KK baru.');
+                }
+                if (!$newFamily->validate()) {
+                    $model->addError('keluarga_id', implode(' ', $newFamily->getFirstErrors()));
+                }
+            }
             $submittedTerritory = array_intersect_key($input, ['desa_id' => true, 'daerah_id' => true]);
             if ($submittedTerritory && !$model->hasErrors('kelompok_id')) {
                 $kelompok = $model->kelompok;
@@ -347,15 +383,50 @@ class AdminController extends BaseController
             return false;
         }
 
+        $filename = null;
+        $before = $model->getOldAttributes();
+        $selectedFamily = $model instanceof Jamaah ? $model->keluarga_id : null;
         try {
-            return Yii::$app->db->transaction(fn () => $model->save(false));
+            if ($model instanceof Jamaah && ($upload = UploadedFile::getInstanceByName('foto_profil'))) {
+                $filename = FotoJamaahService::stage($upload);
+                $model->foto_profil = $filename;
+            }
+            return Yii::$app->db->transaction(function () use ($model, $newFamily, $filename) {
+                if ($model instanceof Jamaah) {
+                    KeluargaService::saveMember($model, $newFamily);
+                    if ($filename !== null) {
+                        FotoJamaahService::record($model, $filename);
+                    }
+                    return true;
+                }
+                if ($model instanceof Keluarga) {
+                    KeluargaService::saveFamily($model);
+                    return true;
+                }
+                return $model->save(false);
+            });
         } catch (IntegrityException $exception) {
+            FotoJamaahService::discard($filename);
             $code = (int) ($exception->errorInfo[1] ?? 0);
-            $model->addError('id', $code === 1062
+            $model->addError('id', $code === 1062 && ($model instanceof Keluarga || ($newFamily && $newFamily->isNewRecord))
+                ? 'Nomor KK sudah terdaftar. Pilih KK yang sudah ada.'
+                : ($code === 1062
                 ? 'Kode, username, atau kombinasi data tersebut sudah terdaftar.'
-                : 'Data tidak dapat disimpan. Periksa kembali pilihan relasi.');
-            return false;
+                : 'Data tidak dapat disimpan. Periksa kembali pilihan relasi.'));
+        } catch (UserException $exception) {
+            FotoJamaahService::discard($filename);
+            $model->addError('id', $exception->getMessage());
+        } catch (\Throwable $exception) {
+            FotoJamaahService::discard($filename);
+            throw $exception;
         }
+        if ($model instanceof Jamaah) {
+            $model->setOldAttributes($before === [] ? null : $before);
+            $model->id = $before['id'] ?? null;
+            $model->keluarga_id = $selectedFamily;
+            $model->foto_profil = $before['foto_profil'] ?? null;
+        }
+        return false;
     }
 
     private function hasReferences(BaseModel $model): bool
@@ -378,6 +449,9 @@ class AdminController extends BaseController
         }
 
         foreach ($references as $reference) {
+            if ($table === 'jamaah' && $reference['table_name'] === RiwayatFotoJamaah::tableName()) {
+                continue;
+            }
             if ((new Query())->from($reference['table_name'])->where([$reference['column_name'] => $model->id])->exists()) {
                 return true;
             }

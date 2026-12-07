@@ -9,6 +9,7 @@ class Jamaah extends BaseModel implements \yii\web\IdentityInterface
             [['kelompok_id', 'nama_lengkap', 'jenis_kelamin', 'hubungan_keluarga'], 'required'],
             [['keluarga_id', 'kelompok_id', 'is_berpenghasilan', 'is_active', 'is_ready_taaruf'], 'integer'],
             [['kelompok_id'], 'exist', 'targetClass' => Kelompok::class, 'targetAttribute' => 'id', 'message' => 'Kelompok tidak ditemukan.'],
+            [['keluarga_id'], 'exist', 'targetClass' => Keluarga::class, 'targetAttribute' => 'id', 'message' => 'Nomor KK tidak ditemukan.'],
             [['nik'], 'string', 'max' => 16],
             [['nama_lengkap'], 'string', 'max' => 100],
             [['no_telepon'], 'string', 'max' => 20],
@@ -23,6 +24,16 @@ class Jamaah extends BaseModel implements \yii\web\IdentityInterface
     public function attributeLabels() { return ['id' => 'Id', 'keluarga_id' => 'Keluarga Id', 'kelompok_id' => 'Kelompok Id', 'nik' => 'Nik', 'nama_lengkap' => 'Nama Lengkap', 'jenis_kelamin' => 'Jenis Kelamin', 'tanggal_lahir' => 'Tanggal Lahir', 'no_telepon' => 'No Telepon', 'foto_profil' => 'Foto Profil', 'hubungan_keluarga' => 'Hubungan Keluarga', 'status_pernikahan' => 'Status Pernikahan', 'is_berpenghasilan' => 'Is Berpenghasilan', 'status_jamaah' => 'Status Jamaah', 'is_active' => 'Is Active', 'is_ready_taaruf' => 'Is Ready Taaruf', 'username' => 'Username', 'password_hash' => 'Password Hash', 'created_at' => 'Created At', 'auth_key' => 'Auth Key']; }
     public function getKeluarga() { return $this->hasOne(Keluarga::class, ['id' => 'keluarga_id']); }
     public function getKelompok() { return $this->hasOne(Kelompok::class, ['id' => 'kelompok_id']); }
+
+    public function getRiwayatFoto()
+    {
+        return $this->hasMany(RiwayatFotoJamaah::class, ['jamaah_id' => 'id'])->orderBy(['id' => SORT_DESC]);
+    }
+
+    public static function findForUpdate($id): ?self
+    {
+        return self::findBySql('SELECT * FROM {{jamaah}} WHERE id = :id FOR UPDATE', [':id' => $id])->one();
+    }
 
 
     public static function findIdentity($id) { return static::findOne(['id' => $id, 'is_active' => 1]); }

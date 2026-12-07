@@ -154,3 +154,69 @@
     .app-sidebar { display: none; }
     .app-main { padding: 0; }
 }
+
+.family-dialog {
+    width: min(34rem, calc(100% - 2rem));
+    max-height: calc(100dvh - 2rem);
+    margin: auto;
+    padding: 0;
+    overflow: auto;
+}
+
+.family-dialog:not([open]),
+[data-family-clear][hidden] {
+    display: none;
+}
+
+.family-dialog::backdrop {
+    background: rgb(15 23 42 / 55%);
+}
+
+.jamaah-photo {
+    width: 8rem;
+    aspect-ratio: 1;
+    object-fit: cover;
+}
+
+.taaruf-photo {
+    width: 3rem;
+    height: 3rem;
+    object-fit: cover;
+}
+
+.ppg-matrix-scroll {
+    max-height: 65vh;
+    overflow: auto;
+}
+.ppg-matrix th {
+    min-width: 10rem;
+    white-space: normal;
+}
+.ppg-matrix thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    vertical-align: top;
+    background: var(--tblr-bg-surface, #fff);
+}
+.ppg-matrix .ppg-matrix-student {
+    position: sticky;
+    left: 0;
+    min-width: 9rem;
+    z-index: 1;
+    background: var(--tblr-bg-surface, #fff);
+}
+.ppg-matrix thead .ppg-matrix-student {
+    z-index: 3;
+}
+
+.ppg-chart-row {
+    display: grid;
+    grid-template-columns: minmax(3rem, 1fr) 7.25rem;
+    align-items: center;
+    gap: .5rem;
+    margin-bottom: .25rem;
+}
+.ppg-chart-track {
+    height: .5rem;
+}

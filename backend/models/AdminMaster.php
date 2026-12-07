@@ -12,6 +12,7 @@ final class AdminMaster
         'kelompok_id' => [Kelompok::class, 'nama_kelompok'],
         'keluarga_id' => [Keluarga::class, 'no_kk'],
         'jamaah_id' => [Jamaah::class, 'nama_lengkap'],
+        'kepala_keluarga_id' => [Jamaah::class, 'nama_lengkap'],
     ];
 
     public const JAMAAH_STATUSES = ['AKTIF', 'MERANTAU', 'KELUAR_DAERAH', 'MENINGGAL', 'PINDAH_FAHAM', 'PENCERAMAH_LUAR'];
@@ -40,6 +41,13 @@ final class AdminMaster
                 'nama_kelompok' => 'Nama kelompok', 'nama_masjid' => 'Nama masjid',
                 'desa_id' => 'Desa', 'daerah_induk' => 'Daerah',
             ],
+        ],
+        'keluarga' => [
+            'class' => Keluarga::class,
+            'label' => 'Keluarga',
+            'fields' => ['no_kk' => 'Nomor kartu keluarga', 'alamat_domisili' => 'Alamat domisili', 'kepala_keluarga_id' => 'Kepala keluarga'],
+            'columns' => ['no_kk' => 'Nomor kartu keluarga', 'kepala_keluarga_id' => 'Kepala keluarga',
+                'jumlah_anggota' => 'Jumlah anggota', 'alamat_domisili' => 'Alamat domisili'],
         ],
         'jamaah' => [
             'class' => Jamaah::class,

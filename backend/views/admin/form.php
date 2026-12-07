@@ -1,7 +1,8 @@
 <?php
 
 use backend\models\AdminMaster;
-use yii\helpers\Html;
+use backend\assets\TablerAsset;
+use yii\helpers\{Html, Url};
 use yii\validators\RangeValidator;
 
 $this->title = ($model->isNewRecord ? 'Tambah ' : 'Edit ') . $master['label'];
@@ -11,10 +12,13 @@ if (!$model->isNewRecord) {
 }
 $listRoute = ['admin/index', 'entity' => $entity];
 $flags = ['is_berpenghasilan', 'is_ready_taaruf', 'is_penceramah_luar', 'is_active'];
-$textareas = ['alamat_masjid', 'catatan', 'deskripsi'];
+$textareas = ['alamat_masjid', 'alamat_domisili', 'catatan', 'deskripsi'];
+if ($entity === 'jamaah') {
+    $this->registerJsFile(Url::base() . '/js/keluarga-form.js', ['depends' => [TablerAsset::class]]);
+}
 ?>
 <div class="card mb-3 admin-form">
-    <?= Html::beginForm($route, 'post') ?>
+    <?= Html::beginForm($route, 'post', $entity === 'jamaah' ? ['enctype' => 'multipart/form-data', 'id' => 'jamaah-form'] : []) ?>
     <div class="card-body">
         <?= Html::errorSummary($model, ['class' => 'alert alert-danger', 'header' => false]) ?>
         <div class="row g-3">
@@ -46,6 +50,9 @@ $textareas = ['alamat_masjid', 'catatan', 'deskripsi'];
                 </div>
             <?php endif ?>
             <?php foreach ($master['fields'] as $field => $label):
+                if ($entity === 'keluarga' && $model->isNewRecord && $field === 'kepala_keluarga_id') {
+                    continue;
+                }
                 $fullWidth = in_array($field, $textareas, true);
                 $jamaahGroup = $entity === 'jamaah' && $field === 'kelompok_id';
                 $width = $fullWidth ? 'col-12' : 'col-sm-6';
@@ -97,7 +104,19 @@ $textareas = ['alamat_masjid', 'catatan', 'deskripsi'];
                         <?= Html::input($field === 'tanggal_lahir' ? 'date' : 'text', $field, $value, $input) ?>
                     <?php endif ?>
                     <?php if ($field === 'is_ready_taaruf'): ?>
-                        <div class="form-hint">Jamaah mengelola persetujuan pencantuman sendiri melalui Privasi Saya.</div>
+                        <div class="form-hint">Ta’aruf memerlukan foto profil aktif dan persetujuan jamaah melalui Privasi Saya.</div>
+                    <?php endif ?>
+                    <?php if ($entity === 'jamaah' && $field === 'keluarga_id'): ?>
+                        <?= Html::hiddenInput('keluarga_baru_no_kk', $newFamily?->no_kk) ?>
+                        <?= Html::hiddenInput('keluarga_baru_alamat', $newFamily?->alamat_domisili) ?>
+                        <div class="d-flex flex-wrap gap-2 mt-2 align-items-center">
+                            <?= Html::button('Tambah KK', ['class' => 'btn btn-sm btn-outline-primary', 'data-family-open' => true]) ?>
+                            <span data-family-summary role="status"><?= $newFamily?->no_kk ? Html::encode('KK baru · ' . $newFamily->no_kk) : '' ?></span>
+                            <?= Html::button('Batal buat KK', ['class' => 'btn btn-sm btn-outline-secondary', 'data-family-clear' => true, 'hidden' => !$newFamily]) ?>
+                        </div>
+                    <?php endif ?>
+                    <?php if ($entity === 'keluarga' && $field === 'kepala_keluarga_id'): ?>
+                        <div class="form-hint">Pilih dari anggota KK ini. Jika kepala keluarga diganti, hubungan kepala sebelumnya menjadi Famili Lain.</div>
                     <?php endif ?>
                     <?php if (($entity === 'desa' || $posDaerah) && $field === 'daerah_id' && !$choices): ?>
                         <div class="form-hint"><?= Html::a('Tambah Daerah terlebih dahulu', ['admin/form', 'entity' => 'daerah']) ?></div>
@@ -105,6 +124,13 @@ $textareas = ['alamat_masjid', 'catatan', 'deskripsi'];
                 </div>
             <?php endforeach ?>
             <?php if ($entity === 'jamaah'): ?>
+                <div class="col-sm-6">
+                    <?= Html::label('Foto profil', 'foto_profil', ['class' => 'form-label']) ?>
+                    <?= Html::fileInput('foto_profil', null, [
+                        'id' => 'foto_profil', 'class' => 'form-control', 'accept' => 'image/jpeg,image/png',
+                    ]) ?>
+                    <div class="form-hint">Opsional untuk pendataan. JPG atau PNG, maksimal 5 MB. Foto sebelumnya tersimpan di riwayat.</div>
+                </div>
                 <div class="col-sm-6">
                     <?= Html::label('Kata sandi', 'password', ['class' => 'form-label' . ($model->isNewRecord ? ' required' : '')]) ?>
                     <?= Html::passwordInput('password', '', [
@@ -122,6 +148,47 @@ $textareas = ['alamat_masjid', 'catatan', 'deskripsi'];
     </div>
     <?= Html::endForm() ?>
 </div>
+
+<?php if ($entity === 'jamaah'): ?>
+    <dialog class="card family-dialog" id="keluarga-dialog" aria-labelledby="keluarga-dialog-title">
+        <form method="dialog" id="keluarga-dialog-form">
+        <div class="card-header justify-content-between">
+            <h2 class="card-title" id="keluarga-dialog-title">Tambah Kartu Keluarga</h2>
+            <?= Html::button('', ['class' => 'btn-close', 'aria-label' => 'Tutup', 'data-family-close' => true]) ?>
+        </div>
+        <div class="card-body">
+            <?= Html::label('Nomor kartu keluarga', 'kk_dialog_number', ['class' => 'form-label required']) ?>
+            <?= Html::textInput('no_kk', null, ['id' => 'kk_dialog_number', 'class' => 'form-control mb-3', 'required' => true,
+                'maxlength' => 20, 'autofocus' => true]) ?>
+            <?= Html::label('Alamat domisili', 'kk_dialog_address', ['class' => 'form-label']) ?>
+            <?= Html::textarea('alamat', null, ['id' => 'kk_dialog_address', 'class' => 'form-control', 'rows' => 3]) ?>
+            <div class="form-hint">KK baru dibuat saat formulir Jamaah disimpan.</div>
+        </div>
+        <div class="card-footer"><?= Html::submitButton('Gunakan KK Ini', ['class' => 'btn btn-primary']) ?></div>
+        </form>
+    </dialog>
+    <?php if (!$model->isNewRecord): ?>
+        <?= $this->render('/shared/_foto-jamaah', ['account' => $model]) ?>
+    <?php endif ?>
+<?php endif ?>
+
+<?php if ($entity === 'keluarga' && !$model->isNewRecord): ?>
+    <div class="card">
+        <div class="card-header"><h2 class="card-title">Anggota Keluarga</h2></div>
+        <?php if ($members): ?>
+            <ul class="list-group list-group-flush">
+                <?php foreach ($members as $member): ?>
+                    <li class="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <span><?= Html::encode($member->nama_lengkap) ?> · <?= Html::encode(ucwords(strtolower(str_replace('_', ' ', $member->hubungan_keluarga)))) ?></span>
+                        <?= Html::a('Edit Jamaah', ['admin/form', 'entity' => 'jamaah', 'id' => $member->id], ['class' => 'btn btn-sm btn-outline-primary']) ?>
+                    </li>
+                <?php endforeach ?>
+            </ul>
+        <?php else: ?>
+            <p class="card-body mb-0">Belum ada anggota. Pilih KK ini saat menambah atau mengedit jamaah.</p>
+        <?php endif ?>
+    </div>
+<?php endif ?>
 
 <?php if ($entity === 'jamaah' && !$model->isNewRecord): ?>
     <div class="card admin-form">
