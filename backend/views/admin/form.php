@@ -2,6 +2,7 @@
 
 use backend\models\AdminMaster;
 use backend\assets\TablerAsset;
+use common\services\FotoJamaahService;
 use yii\helpers\{Html, Url};
 use yii\validators\RangeValidator;
 
@@ -126,10 +127,12 @@ if ($entity === 'jamaah') {
             <?php if ($entity === 'jamaah'): ?>
                 <div class="col-sm-6">
                     <?= Html::label('Foto profil', 'foto_profil', ['class' => 'form-label']) ?>
+                    <?= Html::hiddenInput('MAX_FILE_SIZE', FotoJamaahService::MAX_UPLOAD_BYTES) ?>
                     <?= Html::fileInput('foto_profil', null, [
                         'id' => 'foto_profil', 'class' => 'form-control', 'accept' => 'image/jpeg,image/png',
+                        'aria-describedby' => 'foto-profil-hint',
                     ]) ?>
-                    <div class="form-hint">Opsional untuk pendataan. JPG atau PNG, maksimal 5 MB. Foto sebelumnya tersimpan di riwayat.</div>
+                    <div class="form-hint" id="foto-profil-hint">JPG atau PNG, maksimal <?= FotoJamaahService::MAX_UPLOAD_MB ?> MB. Foto sebelumnya tersimpan di riwayat.</div>
                 </div>
                 <div class="col-sm-6">
                     <?= Html::label('Kata sandi', 'password', ['class' => 'form-label' . ($model->isNewRecord ? ' required' : '')]) ?>

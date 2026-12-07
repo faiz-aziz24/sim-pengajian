@@ -4,7 +4,7 @@ namespace backend\controllers;
 
 use backend\models\ServerDataTable;
 use common\models\{PpgIndikator, PpgKurikulum, PpgMateri, PpgTarget};
-use common\services\{PpgTargetService, ScopeAccess, TerritoryDirectory};
+use common\services\{PpgRincianTarget, PpgTargetService, ScopeAccess, TerritoryDirectory};
 use Yii;
 use yii\base\UserException;
 use yii\db\{Expression, IntegrityException, Query};
@@ -45,22 +45,21 @@ class PpgController extends BaseController
 
     public function actionIndex($bagian = 'target')
     {
-        [$role, $context, $global] = $this->access();
+        [$role, $context, $canManage] = $this->access();
         $columns = $this->columns($bagian);
         $versions = $this->versions();
         $lists = $this->lists($versions);
         $selected = $this->selected($versions, $lists['jenjang_kode']);
         $version = $versions[$selected['versi']] ?? null;
-        $canAdd = $bagian === 'target'
-            ? PpgTargetService::canWrite($role) && $version && $version['status'] !== 'ARSIP'
-            : $global && ($bagian !== 'indikator' || ($version && $version['status'] !== 'ARSIP'));
+        $canAdd = $canManage && (!in_array($bagian, ['target', 'indikator'], true)
+            || ($version && $version['status'] !== 'ARSIP'));
         return $this->render('index', compact('bagian', 'columns', 'versions', 'selected', 'version', 'canAdd', 'role', 'context', 'lists')
             + ['tabs' => self::TITLES]);
     }
 
     public function actionData($bagian = 'target')
     {
-        [$role, $context, $global] = $this->access();
+        [, $context, $canManage] = $this->access();
         $this->columns($bagian);
         $versions = $this->versions();
         $selected = $this->selected($versions, $this->lists($versions)['jenjang_kode']);
@@ -101,49 +100,37 @@ class PpgController extends BaseController
             ],
         };
         $editableVersion = isset($versions[$selected['versi']]) && $versions[$selected['versi']]['status'] !== 'ARSIP';
+        $editable = $canManage && (!in_array($bagian, ['target', 'indikator'], true) || $editableVersion);
         $page = ServerDataTable::page($query, $select);
         foreach ($page['data'] as &$row) {
-            $owner = $bagian === 'target' && $context['level'] === $row['cakupan'];
-            $editable = $bagian === 'target'
-                ? $owner && $editableVersion && PpgTargetService::canWrite($role)
-                : $global && ($bagian !== 'indikator' || $editableVersion);
-            $adapt = $bagian === 'target' && !$owner && $editableVersion && PpgTargetService::canWrite($role);
             $row['actions'] = $this->renderPartial('_actions', [
-                'bagian' => $bagian, 'id' => $row['id'], 'selected' => $selected, 'editable' => $editable, 'adapt' => $adapt,
+                'bagian' => $bagian, 'id' => $row['id'], 'selected' => $selected, 'editable' => $editable,
             ]);
         }
         unset($row);
         return $this->asJson($page);
     }
 
-    public function actionTargetForm($id = null, $sesuaikan = null)
+    public function actionTargetForm($id = null)
     {
-        [$role, $context] = $this->access();
-        $source = $id === null ? null : PpgTargetService::visibleTarget($id, $context);
-        $copy = $source !== null && $sesuaikan === '1';
-        $owner = $source && PpgTargetService::owns($source, $context);
-        if ((!$source || $copy) && (!PpgTargetService::canWrite($role) || ($copy && $owner))) {
-            throw new ForbiddenHttpException('Target hanya dapat diubah sesuai cakupan akun.');
+        [, $context, $canManage] = $this->access();
+        if (!$canManage && ($id === null || Yii::$app->request->isPost)) {
+            throw new ForbiddenHttpException('Target PPG dikelola oleh Superadmin.');
         }
 
+        $source = $id === null ? null : PpgTargetService::visibleTarget($id, $context);
         $versions = $this->versions();
         $lists = $this->lists($versions);
         $selected = $this->selected($versions, $lists['jenjang_kode']);
         $fields = (new PpgTarget())->attributeLabels();
-        $model = $source && !$copy ? $source : new PpgTarget($source
-            ? $source->getAttributes(array_keys($fields))
-            : ['kurikulum_id' => $selected['versi'], 'jenjang_kode' => $selected['jenjang'],
-                'semester' => $selected['semester'] ?: 1, 'is_active' => 1]);
+        $model = $source ?? new PpgTarget(['kurikulum_id' => $selected['versi'], 'jenjang_kode' => $selected['jenjang'],
+            'semester' => $selected['semester'] ?: 1, 'is_active' => 1]);
         if ($model->isNewRecord) {
             PpgTargetService::setOwner($model, $context);
         }
 
         $editableVersion = isset($versions[$model->kurikulum_id]) && $versions[$model->kurikulum_id]['status'] !== 'ARSIP';
-        $editable = PpgTargetService::canWrite($role) && ($model->isNewRecord || $owner)
-            && (($model->isNewRecord && !$copy) || $editableVersion);
-        if ($copy && !$editable) {
-            throw new ForbiddenHttpException('Target pada versi arsip hanya dapat dilihat.');
-        }
+        $editable = $canManage && (!$source || ($editableVersion && PpgTargetService::owns($source, $context)));
         $details = $source ? PpgTargetService::details($source->id) : [];
         if (Yii::$app->request->isPost) {
             if (!$editable) {
@@ -151,8 +138,9 @@ class PpgController extends BaseController
             }
             $this->assign($model, $source ? array_diff(array_keys($fields), self::IDENTITY) : array_keys($fields));
             try {
-                $details = PpgTargetService::detailInput(Yii::$app->request->post('rincian', []));
-                $rows = PpgTargetService::normalizeDetails($details);
+                $storedDetails = $details;
+                $details = PpgRincianTarget::input(Yii::$app->request->post('rincian', []));
+                $rows = PpgRincianTarget::normalize($details, $storedDetails);
                 if ($model->validate()) {
                     if (($model->bobot_jpl === null) !== ($model->basis_jpl === null)) {
                         throw new UserException('Isi bobot dan basis JPL bersama, atau kosongkan keduanya.');
@@ -172,18 +160,18 @@ class PpgController extends BaseController
         $lists['basis_jpl'] = PpgTarget::BASIS_JPL;
         $bagian = 'target';
         $locked = $source ? self::IDENTITY : [];
-        return $this->render('form', compact('bagian', 'model', 'fields', 'lists', 'details', 'editable', 'source', 'copy', 'locked', 'selected')
-            + ['title' => $copy ? 'Sesuaikan Target PPG' : ($editable ? ($source ? 'Edit Target PPG' : 'Tambah Target PPG') : 'Target PPG')]);
+        $title = ($editable ? ($source ? 'Edit ' : 'Tambah ') : '') . 'Target PPG';
+        return $this->render('form', compact('bagian', 'model', 'fields', 'lists', 'details', 'editable', 'source', 'locked', 'selected', 'title'));
     }
 
     public function actionTargetDelete($id)
     {
         $this->onlyPost();
-        [$role, $context] = $this->access();
-        $target = PpgTargetService::visibleTarget($id, $context);
-        if (!PpgTargetService::canWrite($role) || !PpgTargetService::owns($target, $context)) {
-            throw new ForbiddenHttpException('Target hanya dapat dihapus oleh pengelola cakupannya.');
+        [, $context, $canManage] = $this->access();
+        if (!$canManage) {
+            throw new ForbiddenHttpException('Target PPG dikelola oleh Superadmin.');
         }
+        $target = PpgTargetService::visibleTarget($id, $context);
         $route = $this->returnRoute('target', $target);
         try {
             PpgTargetService::deleteTarget($target, $context);
@@ -198,15 +186,15 @@ class PpgController extends BaseController
 
     public function actionMasterForm($bagian, $id = null)
     {
-        [, , $global] = $this->access();
+        [, , $canManage] = $this->access();
         [$class, $fields] = $this->master($bagian);
+        if (!$canManage && ($id === null || Yii::$app->request->isPost)) {
+            throw new ForbiddenHttpException('Master PPG dikelola oleh Superadmin.');
+        }
         $versions = $this->versions();
         $lists = $this->lists($versions);
         $selected = $this->selected($versions, $lists['jenjang_kode']);
         $source = $id === null ? null : $this->findMaster($bagian, $id);
-        if (!$global && !$source) {
-            throw new ForbiddenHttpException('Master ini dikelola oleh Superadmin Global.');
-        }
 
         $model = $source ?? new $class(match ($bagian) {
             'indikator' => ['kurikulum_id' => $selected['versi'], 'jenjang_kode' => $selected['jenjang'],
@@ -214,7 +202,7 @@ class PpgController extends BaseController
             'versi' => ['status' => 'DRAF'],
             default => [],
         });
-        $editable = $global && ($bagian !== 'indikator' || !$source || $versions[$model->kurikulum_id]['status'] !== 'ARSIP');
+        $editable = $canManage && ($bagian !== 'indikator' || !$source || $versions[$model->kurikulum_id]['status'] !== 'ARSIP');
         $locked = $source ? match ($bagian) {
             'materi' => ['kode'], 'versi' => ['kode_versi'], default => ['kurikulum_id', 'jenjang_kode', 'semester', 'kode_indikator'],
         } : [];
@@ -240,14 +228,14 @@ class PpgController extends BaseController
         $lists['status'] = PpgKurikulum::STATUS;
         $title = ($editable ? ($source ? 'Edit ' : 'Tambah ') : '') . self::TITLES[$bagian];
         return $this->render('form', compact('bagian', 'model', 'fields', 'lists', 'editable', 'source', 'title', 'locked', 'selected')
-            + ['details' => [], 'copy' => false]);
+            + ['details' => []]);
     }
 
     public function actionMasterDelete($bagian, $id)
     {
         $this->onlyPost();
-        [, , $global] = $this->access();
-        if (!$global || $bagian === 'versi') {
+        [, , $canManage] = $this->access();
+        if (!$canManage || $bagian === 'versi') {
             throw new ForbiddenHttpException('Data ini tidak dapat dihapus dari cakupan ini.');
         }
         $model = $this->findMaster($bagian, $id);
@@ -303,7 +291,7 @@ class PpgController extends BaseController
     private function access(): array
     {
         $role = ScopeAccess::requireRole('KURIKULUM');
-        return [$role, PpgTargetService::context($role), $role->scope_level === 'GLOBAL' && $role->role_type === 'SUPERADMIN'];
+        return [$role, PpgTargetService::context($role), PpgTargetService::canWrite($role)];
     }
 
     private function selected(array $versions, array $levels): array

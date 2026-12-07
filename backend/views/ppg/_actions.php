@@ -9,9 +9,6 @@ $delete = [$target ? 'ppg/target-delete' : 'ppg/master-delete'] + $keys;
 ?>
 <div class="d-flex flex-wrap gap-2">
     <?= Html::a($editable ? 'Edit' : 'Lihat', $form, ['class' => 'btn btn-sm btn-outline-primary']) ?>
-    <?php if ($adapt): ?>
-        <?= Html::a('Sesuaikan', $form + ['sesuaikan' => '1'], ['class' => 'btn btn-sm btn-primary']) ?>
-    <?php endif ?>
     <?php if ($editable && $bagian !== 'versi'): ?>
         <?= Html::a('Hapus', $delete, [
             'class' => 'btn btn-sm btn-outline-danger',

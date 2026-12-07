@@ -85,7 +85,7 @@ Masuk sebagai Superadmin Global dan buka **Master Admin** untuk mengisi data dan
 
 **Keuangan**: buat master pos → operator Kelompok input shodaqoh per pos → transaksi awal membuat rute Kelompok ke Desa jika tingkat penerima bukan Kelompok → status PENDING → DISERAHKAN → DITERIMA → rute berikutnya otomatis (jika target Daerah/Pusat). Admin/Keuangan tingkat penerima yang menandai `DITERIMA`. Pengeluaran menyimpan PDF/JPEG/PNG maksimum 5 MB pada `backend/runtime/private-nota`, tidak dalam document root; berkas hanya dapat diunduh melalui controller berizin. Saldo kas diperiksa per pos dan wilayah, diserialkan melalui lock database pada baris pos.
 
-**Ta'aruf**: calon harus dewasa (18+), aktif, belum menikah, berstatus siap, dan mengisi persetujuan melalui **Privasi Saya**. Candidate ranking memakai Presensi 35%, Materi 35%, Kedisiplinan Shodaqoh 30% dengan rentang 12 bulan dan nilai masing-masing dibatasi 0–100. Jumlah nominal sumbangan tidak digunakan atau ditampilkan; untuk jamaah belum berpenghasilan mengikuti aturan pengecualian skor blueprint. Kriteria calon dua pihak dicek sebelum rekomendasi. Ini indikator administratif, **bukan** dasar tunggal penilaian martabat/kelayakan perkawinan. Hak akses dibatasi untuk PERNIKAHAN_TAARUF dan SUPERADMIN, tanpa halaman publik. Keputusan dan catatan pembina tetap privat.
+**Ta'aruf**: calon harus dewasa (18+), aktif, belum menikah, berstatus siap, dan mengisi persetujuan melalui **Privasi Saya**. Peringkat memakai Presensi 35%, Capaian Mengaji 35%, dan Kedisiplinan Shodaqoh 30%. Presensi dan shodaqoh memakai rentang 12 bulan. Jumlah nominal sumbangan tidak digunakan atau ditampilkan; untuk jamaah belum berpenghasilan mengikuti aturan pengecualian skor blueprint. Kriteria calon dua pihak dicek sebelum rekomendasi. Ini indikator administratif, **bukan** dasar tunggal penilaian martabat/kelayakan perkawinan. Hak akses dibatasi untuk PERNIKAHAN_TAARUF dan SUPERADMIN, tanpa halaman publik. Keputusan dan catatan pembina tetap privat.
 
 **Laporan dan kartu**: PDF via mPDF; Excel via PhpSpreadsheet (text disimpan sebagai string untuk mengurangi risiko formula injection); kartu via Endroid QR berisi ID dan HMAC, **bukan NIK atau nomor telepon**. Untuk contoh tautan: `/laporan/export?type=presensi&format=xlsx`, `/laporan/kartu?id=1` (harus login & punya akses yang sah).
 
@@ -122,7 +122,7 @@ Worker mencatat percobaan, backoff, retry maksimum 5 kali, dan pemulihan job mac
 5. `notification_log`: tambah `SENDING` pada ENUM, `dedup_key`, `attempts`, `next_retry_at`.
 6. `transaksi_infaq_jamaah`: tambah `client_reference` untuk idempotensi.
 7. `presensi_jamaah`: tambah `offline_event_id`, serta Foreign Key `capaian_materi_individu.jadwal_id` yang ada pada skema namun belum ditautkan dalam cetak biru.
-8. Skor Ta'aruf dibuat dengan agregasi terpisah untuk menghindari penggandaan skor akibat joins dari presensi/materi/infaq. Target materi dikalkulasi per Daerah.
+8. Skor Ta'aruf dibuat dengan agregasi terpisah untuk menghindari penggandaan skor akibat joins dari presensi/materi/infaq. Skor Materi memakai persentase total ayat dan halaman yang dicentang terhadap seluruh ayat Al-Qur’an dan halaman katalog bersama.
 9. Scope `GLOBAL` untuk selain `SUPERADMIN` ditolak; persetujuan pribadi dan usia minimal 18 tahun diterapkan demi kerahasiaan dan pilihan sadar.
 10. Blueprint mencantumkan MariaDB/PostgreSQL dalam komentar DDL, tetapi SQL memakai `ENUM` dan konstruksi MySQL. Paket migrasi ini **khusus MySQL 8+**; tidak mengklaim portabilitas ke PostgreSQL.
 

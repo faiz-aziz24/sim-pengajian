@@ -1,41 +1,132 @@
 <?php
+
 namespace common\services;
+
+use common\models\{JadwalPengajian, PresensiJamaah};
 use Yii;
-use common\models\{PresensiJamaah,JadwalPengajian};
 use yii\base\UserException;
-/** Idempotent create-only sync. One attendance per (jadwal_id, jamaah_id). */
+use yii\db\{ActiveQuery, IntegrityException};
+use yii\web\{ForbiddenHttpException, HttpException, NotFoundHttpException};
+
+/** Both entry points record one attendance per schedule and jamaah. */
 class PresensiSyncService
 {
-    public static function record($jadwalId,$qrToken,$status='HADIR',$offlineEventId=null)
+    public static function participantQuery(JadwalPengajian $schedule): ActiveQuery
+    {
+        $field = TerritoryDirectory::FIELDS[$schedule->tingkat] ?? null;
+        if ($field === null) {
+            throw new UserException('Tingkat wilayah agenda tidak dikenali.');
+        }
+        $owner = $schedule->$field;
+        if ($owner === null) {
+            // Older schedules could store only the mosque and the attendance level.
+            $location = $schedule->lokasiMasjid;
+            $owner = match ($schedule->tingkat) {
+                'DAERAH' => $location?->desa?->daerah_id,
+                'DESA' => $location?->desa_id,
+                'KELOMPOK' => $location?->id,
+            };
+        }
+        if (!TerritoryDirectory::isId($owner)) {
+            throw new UserException('Wilayah agenda belum lengkap.');
+        }
+        return TerritoryDirectory::jamaah($schedule->tingkat, [$field => $owner])
+            ->andWhere(['jamaah.is_active' => 1]);
+    }
+
+    public static function record($jadwalId, $qrToken, $status = 'HADIR', $offlineEventId = null): array
     {
         ScopeAccess::requireRole('PRESENSI');
-        $jadwal=ScopeAccess::requireRecord(JadwalPengajian::findOne((int)$jadwalId));
-        if($jadwal->status_kegiatan==='CANCELLED')throw new UserException('Jadwal dibatalkan.');
-        $jamaahId=QrCardService::jamaahId($qrToken);ScopeAccess::requireJamaah($jamaahId);
-        if(!in_array($status,['HADIR','IZIN','SAKIT','ALPA'],true))throw new UserException('Status tidak dikenal.');
-        if($offlineEventId && !preg_match('/^[a-zA-Z0-9_-]{8,64}$/',$offlineEventId))throw new UserException('ID offline tidak valid.');
-        $existing=PresensiJamaah::findOne(['jadwal_id'=>$jadwalId,'jamaah_id'=>$jamaahId]);
-        if($existing)return ['status'=>'already-recorded','id'=>$existing->id];
-        if($offlineEventId && ($existing=PresensiJamaah::findOne(['offline_event_id'=>$offlineEventId])))return ['status'=>'already-recorded','id'=>$existing->id];
-        $p=new PresensiJamaah();$p->jadwal_id=$jadwalId;$p->jamaah_id=$jamaahId;$p->status_kehadiran=$status;
-        $p->waktu_presensi=$status==='HADIR'?date('Y-m-d H:i:s'):null;
-        $p->is_offline_sync=$offlineEventId?1:0;$p->offline_event_id=$offlineEventId;
-        try {if(!$p->save())throw new UserException(json_encode($p->errors));}
-        catch(\yii\db\IntegrityException $e){
-            $existing=PresensiJamaah::findOne(['jadwal_id'=>$jadwalId,'jamaah_id'=>$jamaahId]);
-            if($existing)return ['status'=>'already-recorded','id'=>$existing->id];
-            throw $e;
+        if (!is_string($qrToken)) {
+            throw new UserException('Token QR tidak valid.');
         }
-        return ['status'=>'created','id'=>$p->id];
+        return self::recordParticipant($jadwalId, QrCardService::jamaahId(trim($qrToken)), $status, $offlineEventId === '' ? null : $offlineEventId);
     }
-    public static function batch(array $events)
+
+    public static function recordManual($jadwalId, $jamaahId, $status = 'HADIR'): array
     {
-        if(count($events)>100)throw new UserException('Maksimum 100 event per sinkronisasi.');
-        $out=[];
-        foreach($events as $idx=>$event){
-            try{$out[]=['index'=>$idx]+self::record($event['jadwal_id']??0,$event['qr_token']??'',$event['status']??'HADIR',$event['event_id']??null);}
-            catch(\Throwable $e){$out[]=['index'=>$idx,'status'=>'error','message'=>$e instanceof UserException || $e instanceof \yii\web\HttpException ? $e->getMessage():'Data presensi tidak valid.'];}
+        ScopeAccess::requireRole('PRESENSI');
+        return self::recordParticipant($jadwalId, $jamaahId, $status, null);
+    }
+
+    private static function recordParticipant($jadwalId, $jamaahId, $status, $offlineEventId): array
+    {
+        if (!TerritoryDirectory::isId($jadwalId)) {
+            throw new NotFoundHttpException('Jadwal pengajian tidak ditemukan.');
         }
-        return $out;
+        if (!TerritoryDirectory::isId($jamaahId)) {
+            throw new UserException('Pilih jamaah dari daftar.');
+        }
+        if (!is_string($status) || !isset(PresensiJamaah::STATUS_LABELS[$status])) {
+            throw new UserException('Status presensi tidak dikenal.');
+        }
+        if ($offlineEventId !== null && (!is_string($offlineEventId) || !preg_match('/^[a-zA-Z0-9_-]{8,64}$/D', $offlineEventId))) {
+            throw new UserException('ID offline tidak valid.');
+        }
+
+        $key = ['jadwal_id' => $jadwalId, 'jamaah_id' => $jamaahId];
+        try {
+            return Yii::$app->db->transaction(function () use ($key, $jadwalId, $jamaahId, $status, $offlineEventId) {
+                $schedule = ScopeAccess::requireRecord(JadwalPengajian::findBySql(
+                    'SELECT * FROM {{jadwal_pengajian}} WHERE id = :id FOR UPDATE', [':id' => $jadwalId]
+                )->one());
+                if ($schedule->status_kegiatan === 'CANCELLED') {
+                    throw new UserException('Jadwal dibatalkan.');
+                }
+
+                $participant = self::participantQuery($schedule)->select('jamaah.id')->andWhere(['jamaah.id' => $jamaahId])
+                    ->createCommand();
+                if (!Yii::$app->db->createCommand($participant->getSql() . ' LOCK IN SHARE MODE', $participant->params)->queryScalar()) {
+                    throw new ForbiddenHttpException('Jamaah tidak aktif atau di luar lingkup presensi agenda ini.');
+                }
+
+                $existing = PresensiJamaah::findOne($key);
+                if ($existing) {
+                    return ['status' => 'already-recorded', 'id' => $existing->id];
+                }
+                if ($offlineEventId !== null && PresensiJamaah::findOne(['offline_event_id' => $offlineEventId])) {
+                    throw new UserException('ID antrean sudah dipakai untuk presensi lain.');
+                }
+
+                $entry = new PresensiJamaah($key + [
+                    'status_kehadiran' => $status,
+                    'waktu_presensi' => $status === 'HADIR' ? date('Y-m-d H:i:s') : null,
+                    'is_offline_sync' => $offlineEventId === null ? 0 : 1,
+                    'offline_event_id' => $offlineEventId,
+                ]);
+                if (!$entry->save()) {
+                    throw new UserException(implode(' ', $entry->getFirstErrors()));
+                }
+                return ['status' => 'created', 'id' => $entry->id];
+            });
+        } catch (IntegrityException $error) {
+            if ($offlineEventId !== null && PresensiJamaah::findOne(['offline_event_id' => $offlineEventId])) {
+                throw new UserException('ID antrean sudah dipakai untuk presensi lain.');
+            }
+            throw $error;
+        }
+    }
+
+    public static function batch(array $events): array
+    {
+        if (count($events) > 100) {
+            throw new UserException('Maksimum 100 event per sinkronisasi.');
+        }
+        $results = [];
+        foreach ($events as $index => $event) {
+            try {
+                if (!is_array($event)) {
+                    throw new UserException('Format data presensi tidak valid.');
+                }
+                $results[] = ['index' => $index] + self::record(
+                    $event['jadwal_id'] ?? null, $event['qr_token'] ?? '', $event['status'] ?? 'HADIR', $event['event_id'] ?? null
+                );
+            } catch (\Throwable $error) {
+                $results[] = ['index' => $index, 'status' => 'error',
+                    'message' => $error instanceof UserException || $error instanceof HttpException
+                        ? $error->getMessage() : 'Data presensi tidak valid.'];
+            }
+        }
+        return $results;
     }
 }

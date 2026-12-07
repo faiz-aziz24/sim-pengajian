@@ -10,8 +10,6 @@ use yii\web\NotFoundHttpException;
 
 final class PpgTargetService
 {
-    public const RINCIAN = ['JUZ' => 'Juz', 'SURAT' => 'Surat', 'RINCIAN' => 'Rincian teks'];
-
     public static function context(OperatorRoles $role): array
     {
         return match ($role->scope_level) {
@@ -24,7 +22,7 @@ final class PpgTargetService
 
     public static function canWrite(OperatorRoles $role): bool
     {
-        return in_array($role->scope_level, ['GLOBAL', 'DAERAH', 'KELOMPOK'], true);
+        return $role->role_type === 'SUPERADMIN' && $role->scope_level === 'GLOBAL';
     }
 
     public static function owns(PpgTarget $target, array $context): bool
@@ -97,56 +95,9 @@ final class PpgTargetService
 
     public static function details($id): array
     {
-        return (new Query())->select(['jenis', 'nomor_mulai', 'nomor_sampai', 'keterangan'])->from('mst_target_rincian_materi')
+        $rows = (new Query())->select(PpgRincianTarget::COLUMNS)->from('mst_target_rincian_materi')
             ->where(['target_id' => $id])->orderBy(['urutan' => SORT_ASC])->all();
-    }
-
-    public static function detailInput($submitted): array
-    {
-        if (!is_array($submitted) || count($submitted) > 60) {
-            throw new UserException('Gunakan maksimal 60 rincian per target.');
-        }
-        $details = [];
-        foreach ($submitted as $row) {
-            if (!is_array($row)) {
-                throw new UserException('Format rincian target tidak valid.');
-            }
-            $detail = [];
-            foreach (['jenis', 'nomor_mulai', 'nomor_sampai', 'keterangan'] as $field) {
-                $value = $row[$field] ?? '';
-                if (!is_scalar($value)) {
-                    throw new UserException('Format rincian target tidak valid.');
-                }
-                $detail[$field] = trim((string) $value);
-            }
-            $details[] = $detail;
-        }
-        return $details;
-    }
-
-    public static function normalizeDetails(array $input): array
-    {
-        $rows = [];
-        foreach ($input as ['jenis' => $type, 'nomor_mulai' => $start, 'nomor_sampai' => $end, 'keterangan' => $text]) {
-            if ($start === '' && $end === '' && $text === '') {
-                continue;
-            }
-            if (!isset(self::RINCIAN[$type]) || mb_strlen($text) > 250) {
-                throw new UserException('Jenis rincian tidak valid atau keterangan lebih dari 250 karakter.');
-            }
-            if ($type === 'RINCIAN') {
-                if ($text === '' || $start !== '' || $end !== '') {
-                    throw new UserException('Rincian teks hanya memerlukan keterangan.');
-                }
-            } else {
-                $limit = $type === 'JUZ' ? 30 : 114;
-                if (!ctype_digit($start) || !ctype_digit($end) || (int) $start < 1 || (int) $end < (int) $start || (int) $end > $limit) {
-                    throw new UserException("Periksa batas rincian. Pilih nomor 1–$limit dan pastikan akhir tidak lebih kecil dari awal.");
-                }
-            }
-            $rows[] = [$type, $start === '' ? null : (int) $start, $end === '' ? null : (int) $end, $text === '' ? null : $text];
-        }
-        return $rows;
+        return array_map([PpgRincianTarget::class, 'withQuranBoundaries'], $rows);
     }
 
     public static function saveTarget(PpgTarget $target, array $rows, array $context): void
@@ -164,10 +115,10 @@ final class PpgTargetService
             if ($rows) {
                 $values = [];
                 foreach ($rows as $index => $row) {
-                    $values[] = [$target->id, $index + 1, ...$row];
+                    $values[] = [$target->id, $index + 1, ...array_values($row)];
                 }
                 Yii::$app->db->createCommand()->batchInsert('mst_target_rincian_materi',
-                    ['target_id', 'urutan', 'jenis', 'nomor_mulai', 'nomor_sampai', 'keterangan'], $values)->execute();
+                    ['target_id', 'urutan', ...PpgRincianTarget::COLUMNS], $values)->execute();
             }
         });
     }

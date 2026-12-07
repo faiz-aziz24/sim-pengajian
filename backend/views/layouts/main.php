@@ -26,8 +26,9 @@ $entity = Yii::$app->controller->actionParams['entity'] ?? 'daerah';
 $nav = [
     ['Dashboard', 'dashboard/index', 'layout-dashboard', []],
     ['Privasi Saya', 'site/privacy', 'shield-lock', []],
+    ['QR Saya', 'site/qr-saya', 'qrcode', []],
     ['Sekretaris', 'sekretaris/index', 'notebook', ['SEKRETARIS']],
-    ['Kurikulum', 'kurikulum/index', 'book', ['KURIKULUM']],
+    ['Capaian Mengaji', 'kurikulum/index', 'book', []],
     ['Kurikulum & Evaluasi PPG', 'ppg/index', 'school', ['KURIKULUM']],
     ['Kelas PPG', 'ppg-operasional/index', 'list-check', ['KURIKULUM']],
     ['Presensi', 'presensi/index', 'calendar-check', ['PRESENSI']],
@@ -65,7 +66,7 @@ $this->beginPage();
             <nav class="app-nav" aria-label="Navigasi utama">
                 <?php foreach ($nav as [$label, $target, $icon, $allowed]):
                     $assignedClassLink = $target === 'ppg-operasional/index' && $assignedPpg;
-                    if (!$roles && ($guest || ($target !== 'site/privacy' && !$assignedClassLink))) {
+                    if (!$roles && ($guest || (!in_array($target, ['site/privacy', 'site/qr-saya', 'kurikulum/index'], true) && !$assignedClassLink))) {
                         continue;
                     }
                     if ($allowed && !$isSuperadmin && !$assignedClassLink && !array_intersect($roleTypes, $allowed)) {

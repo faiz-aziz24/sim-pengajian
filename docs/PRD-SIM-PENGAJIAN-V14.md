@@ -10,7 +10,7 @@ Dokumen ini menjadi acuan UAT (*user acceptance testing*) untuk v14. Kriteria pe
 
 - **Presensi dapat direkap setelah kegiatan.** Ukur waktu dari kegiatan selesai hingga rekap siap, jumlah catatan ganda, dan jumlah catatan yang masih tertunda setelah koneksi pulih.
 - **Keputusan musyawarah dapat ditelusuri.** Ukur proporsi musyawarah selesai yang memiliki notulensi sah, keputusan, dan rencana tindak lanjut (RTL). Pantau status pengiriman WhatsApp secara terpisah.
-- **Capaian belajar dapat diverifikasi.** Ukur proporsi usulan yang sudah diverifikasi dan waktu dari pengajuan hingga verifikasi.
+- **Jamaah dapat memantau bacaan dan makna.** Cocokkan jumlah ayat atau halaman yang ditandai serta persentasenya dengan catatan jamaah setelah halaman dimuat ulang.
 - **Dana bisa direkonsiliasi per pos dan wilayah.** Bandingkan saldo aplikasi dengan catatan kas serta daftar serah terima dan bukti pengeluaran pada akhir periode.
 
 Gunakan hasil pilot sebagai pengukuran awal. Catat waktu penyelesaian, jumlah data yang diuji, dan selisih hasil terhadap catatan pembanding. Pengurus menetapkan target waktu dan volume berdasarkan kondisi lapangan. Skenario penolakan akses di luar wewenang dan pencegahan pencatatan ganda harus lulus.
@@ -21,28 +21,28 @@ Gunakan hasil pilot sebagai pengukuran awal. Catat waktu penyelesaian, jumlah da
 | --- | --- |
 | Superadmin Global | Menyiapkan wilayah, akun jamaah, peran operator, penceramah, dan pos infaq. Mencatat perubahan status jamaah. |
 | Sekretaris | Menjadwalkan musyawarah, memilih peserta, mengantrekan undangan, mencatat kehadiran, dan mengesahkan notulensi. |
-| Operator Kurikulum | Menetapkan target di Daerah, mengajukan capaian jamaah, dan memverifikasi capaian di Desa atau Daerah sesuai penugasan. |
-| Operator Presensi | Menjadwalkan pengajian, mencatat kehadiran melalui kartu QR, dan menyinkronkan catatan tertunda. |
+| Operator Kurikulum | Melihat kurikulum PPG serta menjalankan operasional dan monitoring PPG sesuai cakupan dan penugasan. |
+| Operator Presensi | Menjadwalkan pengajian, mencatat kehadiran lewat QR atau pencarian nama dalam lingkup agenda, dan menyinkronkan catatan tertunda. |
 | Operator Keuangan | Mencatat penerimaan di Kelompok, menyerahkan atau mengonfirmasi penerimaan dana, dan mencatat pengeluaran sesuai tingkat kas. |
 | Petugas Ta’aruf | Mengelola kriteria, rekomendasi, dan perkembangan proses secara privat untuk kandidat yang memenuhi syarat dan menyetujui pencantuman. |
-| Jamaah dengan akun | Mengelola persetujuan pencantuman Ta’aruf lewat **Privasi Saya**. Akses halaman ini untuk akun tanpa peran operator perlu diselesaikan sebelum modul dipakai. |
+| Jamaah dengan akun | Mencatat bacaan dan makna pribadi di **Capaian Mengaji** serta mengelola persetujuan Ta’aruf lewat **Privasi Saya**. |
 
 Satu akun bisa memiliki beberapa peran pada cakupan dan wilayah yang sama. Seluruh peran dalam cakupan tersebut dapat dipakai dari satu sesi. Cakupan yang tersedia adalah Kelompok, Desa, Daerah, dan Global. Global dikhususkan bagi Superadmin. Pusat adalah tingkat tujuan penyaluran infaq, sementara konfirmasi penerimaan di Pusat pada v14 ditangani petugas Keuangan dengan cakupan Daerah atau Superadmin sesuai aturan aplikasi. [Aturan akses](../common/services/ScopeAccess.php) · [Aturan penyaluran](../common/services/InfaqRoutingService.php)
 
 ## Ruang lingkup v14
 
-Aplikasi internal mencakup Master Admin, Dashboard, Sekretaris, Kurikulum, Presensi, Keuangan, Ta’aruf, serta Laporan dan Kartu QR. Halaman publik terpisah berisi informasi umum tentang aplikasi. Modul khusus Kematian dan Sosial serta laporan konsolidasi Pusat adalah ruang lingkup lanjutan. Peran `KEMATIAN_SOSIAL` sudah tercantum pada daftar peran. Keuangan sudah menyediakan kategori Santunan Kematian dan Bantuan Sosial. [Ringkasan paket](../README.md) · [Halaman publik](../frontend/views/site/index.php)
+Aplikasi internal mencakup Master Admin, Dashboard, Sekretaris, Capaian Mengaji, Kurikulum & Evaluasi PPG, Presensi, Keuangan, Ta’aruf, serta Laporan dan Kartu QR. Halaman publik terpisah berisi informasi umum tentang aplikasi. Modul khusus Kematian dan Sosial serta laporan konsolidasi Pusat adalah ruang lingkup lanjutan. Peran `KEMATIAN_SOSIAL` sudah tercantum pada daftar peran. Keuangan sudah menyediakan kategori Santunan Kematian dan Bantuan Sosial. [Ringkasan paket](../README.md) · [Halaman publik](../frontend/views/site/index.php)
 
 ## Usulan tahap pilot
 
-Mulai dengan satu Desa yang mencakup dua Kelompok dan melibatkan petugas Daerah untuk verifikasi kurikulum dan serah terima infaq. Gunakan akun uji dari luar wilayah untuk memeriksa pembatasan akses. Uji rute ke Pusat dengan transaksi uji dan gunakan data fiktif untuk Ta’aruf sampai kebijakan persetujuan disahkan.
+Mulai dengan satu Desa yang mencakup dua Kelompok dan melibatkan petugas Daerah untuk monitoring PPG dan serah terima infaq. Gunakan akun uji dari luar wilayah untuk memeriksa pembatasan akses. Uji rute ke Pusat dengan transaksi uji dan gunakan data fiktif untuk Ta’aruf sampai kebijakan persetujuan disahkan.
 
 | Tahap | Pelaksana UAT | Syarat lulus |
 | --- | --- | --- |
 | 1. Data induk dan akses | Superadmin dan perwakilan operator | Wilayah, akun, peran, dan pos siap. Operator dapat membuka semua modul yang ditugaskan pada cakupannya. Alamat publik dapat dibuka tanpa akun dan hanya menampilkan informasi umum. Uji akses lintas wilayah lulus. |
 | 2. Presensi dan laporan | Operator Presensi dan perwakilan pengurus | Selesaikan satu kegiatan dari cetak kartu hingga ekspor. Jumlah catatan untuk setiap status cocok dengan catatan pembanding setelah sinkronisasi, termasuk ketika koneksi terputus dan catatan dikirim ulang. |
 | 3. Infaq | Petugas Keuangan dari tingkat yang ikut penyaluran | Selesaikan satu siklus penerimaan, penyaluran, pengeluaran dengan nota, dan rekap periode. Cocokkan saldo serta dana dalam perjalanan dengan catatan pembanding per pos dan tingkat kas. |
-| 4. Musyawarah dan kurikulum | Sekretaris serta operator Kurikulum Kelompok, Desa, dan Daerah | Selesaikan satu musyawarah dari undangan hingga notulensi dan periksa hasil kirim WhatsApp. Ajukan capaian dari ketiga sumber dan verifikasi dengan akun berwenang. |
+| 4. Musyawarah dan capaian mengaji | Sekretaris dan perwakilan jamaah | Selesaikan satu musyawarah dari undangan hingga notulensi dan periksa hasil kirim WhatsApp. Uji pencatatan ayat dan halaman dari akun jamaah. |
 | 5. Ta’aruf | Petugas Ta’aruf dan perwakilan jamaah | Akun jamaah tanpa peran operator dapat memberi dan mencabut persetujuan. Rekomendasi hanya tersedia bagi kandidat yang memenuhi syarat. Perilaku proses berjalan dan akses catatan sesuai kebijakan yang disahkan. |
 
 Untuk setiap tahap, catat perangkat dan volume data, skenario yang dijalankan, hasil yang diharapkan dan hasil aktual, bukti, serta nama pemeriksa. Tetapkan perwakilan pengurus yang menerima hasil UAT. Jika ada masalah yang membuat data hilang, saldo keliru, atau akses melampaui wewenang, perbaiki masalah dan ulangi skenarionya sebelum memakai modul dengan data nyata.
@@ -73,21 +73,21 @@ Sekretaris membuat agenda, memilih peserta, mengantrekan undangan WhatsApp, dan 
 
 [Alur Sekretaris](../backend/controllers/SekretarisController.php) · [Pengesahan dan antrean](../common/services/MusyawarahService.php) · [Worker WhatsApp](../console/controllers/WaQueueController.php)
 
-### F03 Target dan capaian kurikulum
+### F03 Capaian Mengaji
 
-Pengurus Kurikulum Daerah menetapkan target materi. Operator Kurikulum mengajukan capaian per jamaah dari pengajian rutin, transfer luar daerah, atau tasm’i mandiri. Kurikulum Desa atau Daerah memverifikasi usulan sesuai wilayahnya. Superadmin dapat menjalankan kedua tindakan tersebut sesuai cakupannya.
+Setiap jamaah dengan akun dapat menandai capaian mengajinya sendiri. Tilawati dicatat per halaman tiap jilid. Al-Qur’an dicatat per ayat dalam satu surat. Kumpulan Hadis dan Kutubus Sittah dicatat per halaman tiap kitab. Superadmin mengelola katalog bersama, termasuk edisi dan jumlah halaman. Skor Materi Ta’aruf memakai persentase total ayat dan halaman yang ditandai terhadap seluruh ayat Al-Qur’an dan halaman katalog bersama.
 
-- **Uji penerimaan** — Operator dapat mengajukan ketiga jenis capaian untuk jamaah di wilayah tugasnya. Operator Kelompok tidak dapat memverifikasi. Ketika verifikator yang berwenang menyetujui usulan, aplikasi menampilkan status terverifikasi dan menyimpan identitas verifikator.
-- **Uji penerimaan** — Hanya capaian terverifikasi yang masuk perhitungan skor materi Ta’aruf.
+- **Uji penerimaan** — Tandai ayat 1, 2, dan 5 dari Al-Fatihah. Pastikan daftar surat dan rincian sama-sama menampilkan 42,9% serta filter Belum menampilkan ayat 3, 4, 6, dan 7. Lepas tanda satu ayat dan muat ulang halaman untuk memeriksa hasilnya.
+- **Uji penerimaan** — Sebagai Superadmin, tambahkan kitab dengan edisi dan jumlah halaman. Masuk sebagai jamaah dan tandai beberapa halaman pada kitab tersebut. Pastikan jamaah lain melihat kitab yang sama dengan checklist masing-masing. Permintaan langsung dari akun jamaah untuk menambah materi ditolak.
 
-[Alur Kurikulum](../backend/controllers/KurikulumController.php) · [Perhitungan skor materi](../common/services/TaarufService.php)
+[Capaian Mengaji](../backend/controllers/KurikulumController.php) · [Perhitungan skor materi Ta’aruf](../common/services/TaarufService.php)
 
 ### F03a Kurikulum & Evaluasi PPG
 
-Modul PPG menyediakan master 17 jenjang dalam 4 fase, Semester 1 dan 2, katalog materi Tri Sukses Generus, dan lima domain indikator rapor. Superadmin Global mengelola versi kurikulum, acuan, katalog, serta indikator rapor. Peran Kurikulum Daerah atau Kelompok mengubah target milik cakupannya. Peran Desa melihat acuan dan target Daerah induknya.
+Modul PPG menyediakan master 17 jenjang dalam 4 fase, Semester 1 dan 2, katalog materi Tri Sukses Generus, dan lima domain indikator rapor. Pengelolaan Master Target, Indikator Rapor, Katalog Materi, dan Versi Kurikulum menjadi wewenang Superadmin Global. Operator Kurikulum melihat daftar dan rincian data master. Jika ada target wilayah yang sudah tersimpan, target Kelompok didahulukan, disusul target Daerah dan acuan.
 
-- **Uji penerimaan** — Pilih versi, jenjang, dan semester di daftar target. Ketika PPG Kelompok menyimpan penyesuaian, target itu langsung dipakai di kelompok tersebut. Kelompok lain memilih target Daerah induknya atau acuan yang tersedia. Hapus penyesuaian untuk memakai target induk lagi.
-- **Uji penerimaan** — Simpan target dengan strategi, basis JPL, dan beberapa rentang Juz atau surat. Verifikasi bahwa indikator rapor dikelompokkan per jenjang, semester, dan domain. Contoh PAUD dan Praremaja 1 berstatus draf untuk pemeriksaan pedoman.
+- **Uji penerimaan** — Masuk sebagai Operator Kurikulum dan pilih versi, jenjang, serta semester. Buka rincian target melalui tombol Lihat. Pastikan permintaan tambah, ubah, dan hapus melalui URL langsung ditolak. Masuk sebagai Superadmin Global untuk mengelola data master.
+- **Uji penerimaan** — Simpan target dengan strategi, basis JPL, dan rincian Tilawaty, Al-Qur’an, Kumpulan Hadis, Kutubus Sittah, atau Rincian Teks. Periksa batas surat dan ayat untuk juz, rentang ayat pada satu surat, serta rentang halaman untuk Tilawaty dan kitab hadis. Verifikasi bahwa indikator rapor dikelompokkan per jenjang, semester, dan domain. Contoh PAUD dan Praremaja 1 berstatus draf untuk pemeriksaan pedoman.
 
 **Operasional kelas PPG.** Superadmin menerbitkan versi kurikulum dan mengaktifkan satu periode tahun ajaran dan semester. Pengelola Kelompok membuat kelas, menetapkan wali atau muballigh dari kelompok yang sama, lalu menautkan jamaah aktif berstatus Belum Menikah. Setiap jamaah memiliki paling banyak satu kelas per periode. Saat kelas dibuat, target efektif dan indikator disalin sebagai acuan kelas. Acuan dapat disegarkan sebelum jurnal, progres, atau nilai dicatat.
 
@@ -100,12 +100,13 @@ Modul PPG menyediakan master 17 jenjang dalam 4 fase, Semester 1 dan 2, katalog 
 
 [Master PPG](../backend/controllers/PpgController.php) · [Skema](../console/migrations/ppg/schema.sql) · [Data awal](../console/migrations/ppg/seed.sql) · [Monitoring dan rapor](../backend/controllers/PpgLaporanController.php)
 
-### F04 Jadwal pengajian dan presensi QR
+### F04 Jadwal pengajian dan presensi
 
-Operator Presensi membuat jadwal, membuka halaman pemindaian, dan memilih status Hadir, Izin, Sakit, atau Alpa. Operator dapat memakai kamera jika browser mendukung `BarcodeDetector`, memakai pemindai eksternal, atau memasukkan token. Jika koneksi terputus saat halaman pindai sudah terbuka, aplikasi menyimpan catatan di perangkat hingga dapat disinkronkan.
+Operator Presensi membuka agenda dan memilih Hadir, Izin, Sakit, atau Alpa. Untuk presensi manual, operator mencari jamaah dari wilayah agenda sesuai cakupan perannya. Jamaah yang masuk dengan akun dapat menunjukkan kartu dari menu **QR Saya**. Operator bisa memakai kamera jika browser mendukung pemindaian, memakai pemindai eksternal, atau memasukkan token QR. Catatan QR yang tertunda dapat disinkronkan setelah koneksi pulih.
 
 - **Uji penerimaan** — Token sah untuk jamaah dalam cakupan menghasilkan satu catatan per jamaah per jadwal. Pemindaian ulang atau pengiriman ulang antrean mempertahankan catatan yang tersimpan. Token tidak sah dan presensi pada jadwal yang dibatalkan ditolak.
 - **Uji penerimaan** — Buka halaman pindai saat online, putuskan koneksi, dan catat presensi. Setelah koneksi pulih, catatan yang diterima server tampil di daftar dan hilang dari antrean perangkat. Cabut izin kamera untuk memeriksa bahwa input token tetap dapat digunakan.
+- **Uji penerimaan** — Buka QR Saya dari akun jamaah. Uji pencarian nama pada agenda Kelompok, Desa, dan Daerah. Pilih salah satu status secara manual, lalu pindai QR jamaah yang sama dan periksa bahwa hanya ada satu catatan. Percobaan mencatat jamaah di luar wilayah agenda ditolak.
 
 **Usulan untuk pilot** — Operator Presensi yang ditugaskan boleh mengubah status yang salah dengan mencatat alasannya. Simpan status lama dan baru, pelaku, dan waktu koreksi. Pengiriman ulang catatan lama mempertahankan hasil koreksi. Jika sinkronisasi menolak suatu catatan, tampilkan alasan dan beri operator cara menanganinya.
 
@@ -136,11 +137,11 @@ Rekap periode memuat saldo awal, penerimaan yang tercatat, dana yang diserahkan,
 
 ### F06 Persetujuan dan proses Ta’aruf
 
-Jamaah berusia 18 tahun ke atas dapat memberi dan mencabut persetujuan sendiri melalui **Privasi Saya**, termasuk akun tanpa peran operator. Daftar kandidat dibatasi pada jamaah aktif, belum menikah, dan siap dengan persetujuan yang tercatat serta foto profil aktif. Petugas Ta’aruf dapat melihat foto aktif kandidat dalam cakupannya dan memeriksa kriteria kedua kandidat sebelum mencatat rekomendasi. Skor yang dipakai v14 terdiri dari presensi 35%, capaian materi terverifikasi 35%, dan kedisiplinan shodaqoh rutin 30%. Komponen terakhir memakai jumlah bulan tercatat untuk jamaah berpenghasilan dan memberi skor penuh bagi jamaah tanpa penghasilan. Nominal sumbangan dikecualikan dari perhitungan.
+Jamaah berusia 18 tahun ke atas memberi persetujuan melalui **Privasi Saya** dengan mengisi rentang usia pasangan, persentase minimal presensi, dan persentase minimal Capaian Mengaji. Persetujuan dapat dicabut melalui halaman yang sama. Calon tampil jika aktif, belum menikah, memiliki foto profil aktif, memberikan persetujuan, dan melengkapi kriteria pribadi. Setelah petugas memilih salah satu calon, daftar lawan jenis mengutamakan calon yang memenuhi kriteria kedua pihak dan mengecualikan jamaah satu KK. Skor yang dipakai v14 terdiri dari presensi 35%, Capaian Mengaji 35%, dan kedisiplinan shodaqoh rutin 30%. Komponen terakhir memakai jumlah bulan tercatat untuk jamaah berpenghasilan dan memberi skor penuh bagi jamaah tanpa penghasilan. Nominal sumbangan dikecualikan dari perhitungan.
 
 - **Uji penerimaan** — Kandidat yang belum dewasa, nonaktif, sudah menikah, tanpa persetujuan atau foto profil aktif, atau di luar cakupan petugas tidak muncul pada daftar yang bersangkutan. Setelah persetujuan dicabut, kandidat tidak dapat digunakan untuk rekomendasi baru.
-- **Uji penerimaan** — Login sebagai jamaah dewasa tanpa peran operator, unggah foto, lalu beri dan cabut persetujuan. Ganti foto dan periksa bahwa foto aktif berubah serta riwayat foto tetap dapat dibuka oleh pemilik akun.
-- **Uji penerimaan** — Pasangan yang memenuhi kriteria kedua pihak dapat dicatat sebagai `REKOMENDASI`. Petugas dapat melanjutkan ke `PENGAJUAN`, `PROSES_TAARUF`, dan `DISETUJUI` atau membatalkan dari tahap yang masih berjalan. Catatan pembina dan keputusan hanya dapat diakses petugas berwenang.
+- **Uji penerimaan** — Login sebagai jamaah dewasa tanpa peran operator, unggah foto, dan periksa bahwa persetujuan memerlukan kriteria lengkap. Simpan kriteria, lalu cabut persetujuan. Ganti foto dan periksa riwayatnya dari akun pemilik.
+- **Uji penerimaan** — Pilih calon pria lalu ulangi dari calon wanita. Calon yang memenuhi kriteria dua arah muncul paling atas, sementara calon satu KK dikecualikan. Simpan sebagai `REKOMENDASI` setelah kedua kriteria terpenuhi. Petugas dapat melanjutkan ke `PENGAJUAN`, `PROSES_TAARUF`, dan `DISETUJUI` atau membatalkan dari tahap yang masih berjalan. Catatan pembina dan keputusan hanya dapat diakses petugas berwenang.
 
 **Usulan untuk pilot** — Saat salah satu pihak mencabut persetujuan, hentikan kemajuan proses aktif dan beri petugas berwenang cara menutupnya. Batasi akses riwayat proses sesuai kebijakan retensi yang disahkan pengurus.
 
@@ -179,7 +180,7 @@ Petugas Presensi dan Kurikulum dapat mengekspor laporan Presensi. Sekretaris dan
 2. **Presensi dan laporan.** Sahkan petugas yang boleh mengoreksi presensi serta pemakaian tanggal mulai kegiatan untuk rekap. Tetapkan kapasitas antrean perangkat yang dibutuhkan. Server saat ini menerima hingga 100 catatan per permintaan, sementara browser mengirim seluruh antrean sekaligus. [Batas server](../common/services/PresensiSyncService.php) · [Pengiriman antrean](../backend/web/js/presensi-offline.js)
 3. **Infaq.** Tetapkan siapa yang memeriksa selisih, menyetujui pembatalan atau penyesuaian, menerima dana di Pusat, dan menutup periode. Sahkan bukti yang diperlukan untuk masing-masing tindakan. [Aturan penyaluran](../common/services/InfaqRoutingService.php)
 4. **Musyawarah.** Tentukan pihak yang mengesahkan koreksi notulensi, penerima ringkasan pembaruan, dan cara sekretaris menindaklanjuti kiriman WhatsApp yang gagal. [Pengesahan notulensi](../common/services/MusyawarahService.php) · [Worker WhatsApp](../console/controllers/WaQueueController.php)
-5. **Ta’aruf.** Sahkan aturan pencabutan persetujuan, pihak yang boleh melihat skor dan catatan pembina, masa retensi, serta komponen skor yang layak digunakan. README menyebut 12 bulan. Kode membatasi rentang untuk presensi dan shodaqoh rutin, sedangkan materi memakai seluruh capaian terverifikasi. Konfirmasi periode materi dan apakah kedisiplinan shodaqoh tetap dipakai. [Aturan operasional](../README.md#4-proses-operasional) · [Perhitungan skor](../common/services/TaarufService.php)
+5. **Ta’aruf.** Sahkan aturan pencabutan persetujuan, pihak yang boleh melihat skor dan catatan pembina, masa retensi, serta komponen skor yang layak digunakan. Presensi dan shodaqoh rutin memakai rentang 12 bulan. Skor Materi memakai seluruh checklist Capaian Mengaji terhadap katalog bersama saat dihitung. Konfirmasi apakah kedisiplinan shodaqoh tetap dipakai. [Aturan operasional](../README.md#4-proses-operasional) · [Perhitungan skor](../common/services/TaarufService.php)
 
 ## Status verifikasi
 

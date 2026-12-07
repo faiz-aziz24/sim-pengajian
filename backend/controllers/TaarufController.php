@@ -1,49 +1,102 @@
 <?php
+
 namespace backend\controllers;
+
+use common\models\{Jamaah, ProsesTaaruf};
+use common\services\{ScopeAccess, TaarufService, TerritoryDirectory};
 use Yii;
-use common\services\{ScopeAccess,TaarufService};
-use common\models\{Jamaah,ProsesTaaruf,KriteriaTaaruf};
+use yii\web\{BadRequestHttpException, ForbiddenHttpException, NotFoundHttpException};
+
 class TaarufController extends BaseController
 {
-    public function beforeAction($a){if(!parent::beforeAction($a))return false;ScopeAccess::requireRole('PERNIKAHAN_TAARUF');return true;}
-    public function actionIndex(){
-        $male=TaarufService::candidates('L');$female=TaarufService::candidates('P');
-        $q=ProsesTaaruf::find()->orderBy(['id'=>SORT_DESC]);ScopeAccess::filter($q,'proses_taaruf');
-        return $this->render('index',['male'=>$male,'female'=>$female,'cases'=>$q->limit(50)->all()]);
-    }
-    public function actionCreate(){ $this->onlyPost();$male=ScopeAccess::requireJamaah(Yii::$app->request->post('pria_jamaah_id'));
-        $female=ScopeAccess::requireJamaah(Yii::$app->request->post('wanita_jamaah_id'));
-        foreach([$male,$female] as $j){
-            if (!TaarufService::eligible($j))
-                throw new \yii\web\ForbiddenHttpException('Kandidat harus memiliki foto profil aktif dan memenuhi syarat Ta’aruf.');
-        }
-        if($male->jenis_kelamin!=='L'||$female->jenis_kelamin!=='P'||($male->keluarga_id && $male->keluarga_id==$female->keluarga_id))throw new \yii\web\BadRequestHttpException('Pasangan tidak valid.');
-        $males=[];foreach(TaarufService::candidates('L',100) as $r)$males[$r['id']]=$r;
-        $females=[];foreach(TaarufService::candidates('P',100) as $r)$females[$r['id']]=$r;
-        if(!isset($males[$male->id],$females[$female->id]))throw new \yii\web\ForbiddenHttpException('Kandidat tidak tersedia untuk cakupan wilayah saat ini.');
-        if(!TaarufService::compatible($male,$female,$males[$male->id],$females[$female->id]))
-            throw new \yii\web\ForbiddenHttpException('Kriteria kedua pihak tidak saling terpenuhi.');
-        $m=new ProsesTaaruf();$m->pria_jamaah_id=$male->id;$m->wanita_jamaah_id=$female->id;
-        foreach(['presensi','materi','shodaqoh'] as $name){$field='score_'.$name.'_pria';$m->$field=$males[$male->id]['score_'.$name];$field='score_'.$name.'_wanita';$m->$field=$females[$female->id]['score_'.$name];}
-        $m->status_proses='REKOMENDASI';$m->tanggal_mulai=date('Y-m-d');
-        if(!$m->save())Yii::$app->session->setFlash('danger',json_encode($m->errors));else Yii::$app->session->setFlash('success','Rekomendasi pribadi berhasil dibuat.');
-        return $this->redirect(['taaruf/index']);
-    }
-    public function actionCriteria()
+    public function beforeAction($action)
     {
-        $this->onlyPost();$id=(int)Yii::$app->request->post('jamaah_id');
-        $j=ScopeAccess::requireJamaah($id);
-        if (!TaarufService::eligible($j)) throw new \yii\web\ForbiddenHttpException('Kriteria hanya dapat diisi untuk kandidat yang memenuhi syarat Ta’aruf.');
-        $m=KriteriaTaaruf::findOne(['jamaah_id'=>$id]) ?: new KriteriaTaaruf();
-        $m->jamaah_id=$id;
-        foreach(['min_usia','max_usia','min_presensi_pct','min_materi_pct','catatan_kriteria'] as $f)if(Yii::$app->request->post($f)!==null)$m->$f=Yii::$app->request->post($f);
-        if($m->min_usia<18 || $m->max_usia>$m->min_usia+70 || $m->min_usia>$m->max_usia ||
-            $m->min_presensi_pct<0 || $m->min_presensi_pct>100 || $m->min_materi_pct<0 || $m->min_materi_pct>100)
-            throw new \yii\web\BadRequestHttpException('Rentang kriteria tidak valid.');
-        if(!$m->save())Yii::$app->session->setFlash('danger',json_encode($m->errors));
-        else Yii::$app->session->setFlash('success','Kriteria pribadi diperbarui.');
-        return $this->redirect(['taaruf/index']);
+        if (!parent::beforeAction($action)) {
+            return false;
+        }
+        ScopeAccess::requireRole('PERNIKAHAN_TAARUF');
+        Yii::$app->response->headers->set('Cache-Control', 'private, no-store');
+        return true;
     }
+
+    public function actionIndex()
+    {
+        $male = TaarufService::candidates('L');
+        $female = TaarufService::candidates('P');
+        $query = ProsesTaaruf::find()->orderBy(['id' => SORT_DESC]);
+        ScopeAccess::filter($query, 'proses_taaruf');
+        return $this->render('index', ['male' => $male, 'female' => $female, 'cases' => $query->limit(50)->all()]);
+    }
+
+    public function actionCandidateOptions($gender, $term = '', $offset = 0, $pasangan = '')
+    {
+        $offset = filter_var($offset, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        if (!in_array($gender, ['L', 'P'], true) || !is_string($term) || mb_strlen($term) > 100 || $offset === false
+            || ($pasangan !== '' && !TerritoryDirectory::isId($pasangan))) {
+            throw new BadRequestHttpException('Parameter pencarian calon tidak valid.');
+        }
+        return $this->asJson(TaarufService::options($gender, trim($term), $offset, $pasangan === '' ? null : (string) $pasangan));
+    }
+
+    public function actionCreate()
+    {
+        $this->onlyPost();
+        $request = Yii::$app->request;
+        $maleId = $request->post('pria_jamaah_id');
+        $femaleId = $request->post('wanita_jamaah_id');
+        if (!TerritoryDirectory::isId($maleId) || !TerritoryDirectory::isId($femaleId)) {
+            throw new BadRequestHttpException('Pilih calon pria dan wanita.');
+        }
+        $male = ScopeAccess::requireJamaah($maleId);
+        $female = ScopeAccess::requireJamaah($femaleId);
+        if ($male->jenis_kelamin !== 'L' || $female->jenis_kelamin !== 'P') {
+            throw new BadRequestHttpException('Pasangan tidak valid.');
+        }
+
+        [$model, $saved] = Yii::$app->db->transaction(function () use ($male, $female) {
+            $ids = [$male->id, $female->id];
+            sort($ids, SORT_NUMERIC);
+            $people = [];
+            foreach ($ids as $id) {
+                $people[$id] = Jamaah::findForUpdate($id) ?? throw new NotFoundHttpException('Calon sudah tidak tersedia.');
+            }
+
+            $pria = $people[$male->id];
+            $wanita = $people[$female->id];
+            if ($pria->jenis_kelamin !== 'L' || $wanita->jenis_kelamin !== 'P') {
+                throw new BadRequestHttpException('Pasangan tidak valid.');
+            }
+            if ($pria->keluarga_id !== null && (string) $pria->keluarga_id === (string) $wanita->keluarga_id) {
+                throw new BadRequestHttpException('Calon pria dan wanita tidak boleh berasal dari KK yang sama.');
+            }
+
+            $maleScore = TaarufService::candidate($pria);
+            $femaleScore = TaarufService::candidate($wanita);
+            if (!$maleScore || !$femaleScore) {
+                throw new ForbiddenHttpException('Kandidat harus memiliki foto aktif, persetujuan, dan kriteria pribadi yang lengkap.');
+            }
+            if (!TaarufService::compatible($maleScore, $femaleScore)) {
+                throw new ForbiddenHttpException('Kriteria kedua pihak tidak saling terpenuhi.');
+            }
+
+            $model = new ProsesTaaruf();
+            $model->pria_jamaah_id = $pria->id;
+            $model->wanita_jamaah_id = $wanita->id;
+            foreach (['presensi', 'materi', 'shodaqoh'] as $name) {
+                $model->{'score_' . $name . '_pria'} = $maleScore['score_' . $name];
+                $model->{'score_' . $name . '_wanita'} = $femaleScore['score_' . $name];
+            }
+            $model->status_proses = 'REKOMENDASI';
+            $model->tanggal_mulai = date('Y-m-d');
+            return [$model, $model->save()];
+        });
+        if (!$saved) {
+            Yii::$app->session->setFlash('danger', $model->hasErrors() ? json_encode($model->errors) : 'Rekomendasi gagal disimpan.');
+            return $this->redirect(['taaruf/index']);
+        }
+        return $this->ok('Rekomendasi pribadi berhasil dibuat.', ['taaruf/index']);
+    }
+
     public function actionStatus($id){$this->onlyPost();$model=ScopeAccess::requireRecord(ProsesTaaruf::findOne($id));
         $newStatus=Yii::$app->request->post('status_proses');
         $transitions=['REKOMENDASI'=>['PENGAJUAN','BATAL'], 'PENGAJUAN'=>['PROSES_TAARUF','BATAL'],

@@ -1,12 +1,13 @@
 <?php
 
 use backend\assets\TablerAsset;
+use common\services\PpgQuran;
 use yii\helpers\{Html, Url};
 
 $this->title = $title;
 $target = $bagian === 'target';
 $route = $target
-    ? ['ppg/target-form', 'id' => $source?->id, 'sesuaikan' => $copy ? '1' : null]
+    ? ['ppg/target-form', 'id' => $source?->id]
     : ['ppg/master-form', 'bagian' => $bagian, 'id' => $source?->getPrimaryKey()];
 $route += $selected;
 $return = ['ppg/index', 'bagian' => $bagian] + $selected;
@@ -18,12 +19,9 @@ if ($target && $editable) {
 $textareas = ['target_capaian', 'strategi_penyampaian', 'indikator', 'catatan_rubrik'];
 ?>
 <div class="card mb-3">
-    <?= Html::beginForm($route, 'post') ?>
+    <?php if ($editable): ?><?= Html::beginForm($route, 'post') ?><?php endif ?>
     <div class="card-body">
         <?= Html::errorSummary($model, ['class' => 'alert alert-danger', 'header' => false]) ?>
-        <?php if ($copy): ?>
-            <div class="alert alert-info" role="status">Rincian disalin dari target induk. Hasil penyesuaian berlaku untuk cakupan akun Anda.</div>
-        <?php endif ?>
         <div class="row g-3">
             <?php foreach ($fields as $field => $label):
                 $textarea = in_array($field, $textareas, true);
@@ -62,7 +60,8 @@ $textareas = ['target_capaian', 'strategi_penyampaian', 'indikator', 'catatan_ru
             <?php endforeach ?>
         </div>
         <?php if ($target && ($editable || $details)): ?>
-            <section class="border-top pt-3 mt-4" data-ppg-details>
+            <section class="border-top pt-3 mt-4" data-ppg-details
+                <?php if ($editable): ?>data-ppg-quran="<?= Html::encode(json_encode(PpgQuran::formData(), JSON_THROW_ON_ERROR)) ?>"<?php endif ?>>
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
                     <h2 class="h3 mb-0">Rincian Target</h2>
                     <?php if ($editable): ?>
@@ -84,5 +83,5 @@ $textareas = ['target_capaian', 'strategi_penyampaian', 'indikator', 'catatan_ru
         <?php if ($editable): ?><?= Html::submitButton('Simpan', ['class' => 'btn btn-primary']) ?><?php endif ?>
         <?= Html::a('Kembali ke Daftar', $return, ['class' => 'btn btn-outline-secondary']) ?>
     </div>
-    <?= Html::endForm() ?>
+    <?php if ($editable): ?><?= Html::endForm() ?><?php endif ?>
 </div>

@@ -1,12 +1,12 @@
 <?php
 namespace backend\controllers;
-use backend\models\{ServerDataTable, TerritoryOptions};
+use backend\models\{JamaahOptions, ServerDataTable, TerritoryOptions};
 use common\models\{JadwalPengajian, Kelompok, Penceramah, PresensiJamaah};
 use common\services\{JadwalMateriService, JadwalPengajianService, PresensiSyncService, ScopeAccess, TerritoryDirectory};
 use Yii;
 use yii\base\UserException;
-use yii\db\Expression;
-use yii\web\{ForbiddenHttpException, HttpException, NotFoundHttpException};
+use yii\db\{Expression, Query};
+use yii\web\{BadRequestHttpException, ForbiddenHttpException, HttpException, NotFoundHttpException};
 class PresensiController extends BaseController
 {
     public function beforeAction($a){if(!parent::beforeAction($a))return false;ScopeAccess::requireRole('PRESENSI');return true;}
@@ -125,14 +125,45 @@ class PresensiController extends BaseController
         return ScopeAccess::requireRecord(JadwalPengajian::findOne((string) $id));
     }
 
-    public function actionScan($id){$schedule=$this->schedule($id);
-        $q=PresensiJamaah::find()->where(['jadwal_id'=>$id])->with('jamaah')->orderBy(['id'=>SORT_DESC]);
-        return $this->render('scan',['schedule'=>$schedule,'records'=>$q->limit(100)->all()]);
+    public function actionScan($id)
+    {
+        $schedule = $this->schedule($id);
+        $records = PresensiJamaah::find()->where(['jadwal_id' => $schedule->id])->with('jamaah')
+            ->orderBy(['id' => SORT_DESC])->limit(100)->all();
+        return $this->render('scan', compact('schedule', 'records'));
     }
-    public function actionMark($id){$this->onlyPost();try{
-        $result=PresensiSyncService::record($id,Yii::$app->request->post('qr_token'),Yii::$app->request->post('status','HADIR'));
-        return $this->ok($result['status']==='created'?'Presensi tersimpan.':'Presensi sudah tercatat.',['presensi/scan','id'=>$id]);
-    }catch(\Throwable $e){return $this->handle($e,['presensi/scan','id'=>$id]);}}
+
+    public function actionParticipants($id)
+    {
+        $schedule = $this->schedule($id);
+        if ($schedule->status_kegiatan === 'CANCELLED') {
+            throw new BadRequestHttpException('Jadwal dibatalkan.');
+        }
+        $recorded = (new Query())->from(['p' => PresensiJamaah::tableName()])
+            ->where(['p.jadwal_id' => $schedule->id])
+            ->andWhere('[[p.jamaah_id]] = [[jamaah.id]]');
+        $available = PresensiSyncService::participantQuery($schedule)->andWhere(['not exists', $recorded]);
+        return $this->asJson(JamaahOptions::page($available));
+    }
+
+    public function actionMark($id)
+    {
+        $this->onlyPost();
+        $request = Yii::$app->request;
+        $route = ['presensi/scan', 'id' => $id];
+        try {
+            $jamaahId = $request->post('jamaah_id');
+            $status = $request->post('status', 'HADIR');
+            $result = $jamaahId === null
+                ? PresensiSyncService::record($id, $request->post('qr_token'), $status)
+                : PresensiSyncService::recordManual($id, $jamaahId, $status);
+        } catch (ForbiddenHttpException | NotFoundHttpException $error) {
+            throw $error;
+        } catch (\Throwable $error) {
+            return $this->handle($error, $route);
+        }
+        return $this->ok($result['status'] === 'created' ? 'Presensi tersimpan.' : 'Presensi sudah tercatat.', $route);
+    }
     public function actionSync(){ $this->onlyPost();Yii::$app->response->format=\yii\web\Response::FORMAT_JSON;
         $body=Yii::$app->request->getBodyParams();return ['results'=>PresensiSyncService::batch((array)($body['events']??[]))];
     }

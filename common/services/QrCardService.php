@@ -1,5 +1,7 @@
 <?php
 namespace common\services;
+use Endroid\QrCode\QrCode;
+use Endroid\QrCode\Writer\PngWriter;
 use Yii;
 use yii\web\BadRequestHttpException;
 class QrCardService
@@ -14,6 +16,13 @@ class QrCardService
         $payload='SP14:'.(int)$jamaahId;
         return $payload.':'.hash_hmac('sha256',$payload,self::key());
     }
+
+    public static function imageDataUri($jamaahId): string
+    {
+        $qr = new QrCode(self::token($jamaahId), margin: 40);
+        return (new PngWriter())->write($qr)->getDataUri();
+    }
+
     public static function jamaahId($token)
     {
         if (!preg_match('/^SP14:([1-9][0-9]*):([a-f0-9]{64})$/',(string)$token,$m))

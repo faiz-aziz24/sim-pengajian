@@ -132,7 +132,7 @@ final class PpgKelasService
             }
             $targetId = $db->getLastInsertID();
             foreach ($byTarget[$sourceId] ?? [null] as $detail) {
-                $items[] = [$class->id, $targetId, self::detailLabel($detail, $target['judul'])];
+                $items[] = [$class->id, $targetId, $detail === null ? $target['judul'] : PpgRincianTarget::label($detail)];
             }
         }
         if ($items) {
@@ -144,19 +144,6 @@ final class PpgKelasService
             FROM {{mst_indikator_prestasi}} WHERE kurikulum_id = :versi AND jenjang_kode = :jenjang AND semester = :semester', [
             ':kelas' => $class->id, ':versi' => $period->kurikulum_id, ':jenjang' => $class->jenjang_kode, ':semester' => $period->semester,
         ])->execute();
-    }
-
-    private static function detailLabel(?array $detail, string $fallback): string
-    {
-        if (!$detail) {
-            return $fallback;
-        }
-        if ($detail['jenis'] === 'RINCIAN') {
-            return $detail['keterangan'];
-        }
-        $range = $detail['nomor_mulai'] . ($detail['nomor_mulai'] === $detail['nomor_sampai'] ? '' : '–' . $detail['nomor_sampai']);
-        $label = ucfirst(strtolower($detail['jenis'])) . ' ' . $range;
-        return $detail['keterangan'] ? $label . ' · ' . $detail['keterangan'] : $label;
     }
 
     public static function eligible(array $conditions = []): \yii\db\ActiveQuery

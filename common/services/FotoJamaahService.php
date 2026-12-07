@@ -9,6 +9,9 @@ use yii\web\UploadedFile;
 
 final class FotoJamaahService
 {
+    public const MAX_UPLOAD_MB = 1;
+    public const MAX_UPLOAD_BYTES = self::MAX_UPLOAD_MB * 1024 * 1024;
+
     public static function path(?string $filename): ?string
     {
         return $filename !== null && preg_match('/^[a-f0-9]{48}\.(?:jpg|png)$/D', $filename)
@@ -29,8 +32,8 @@ final class FotoJamaahService
 
     public static function stage(UploadedFile $upload): string
     {
-        if ($upload->error !== UPLOAD_ERR_OK || $upload->size > 5 * 1024 * 1024) {
-            throw new UserException('Pilih foto berukuran maksimal 5 MB.');
+        if ($upload->error !== UPLOAD_ERR_OK || $upload->size > self::MAX_UPLOAD_BYTES) {
+            throw new UserException('Pilih foto berukuran maksimal ' . self::MAX_UPLOAD_MB . ' MB.');
         }
         $info = @getimagesize($upload->tempName);
         if (!$info || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG], true)) {

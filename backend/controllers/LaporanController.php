@@ -68,9 +68,7 @@ class LaporanController extends BaseController
     {
         ScopeAccess::requireRole(['PRESENSI','SEKRETARIS']);
         $jamaah=ScopeAccess::requireJamaah($id);
-        $qr=new \Endroid\QrCode\QrCode(QrCardService::token($jamaah->id));
-        $writer=new \Endroid\QrCode\Writer\PngWriter();$result=$writer->write($qr);
-        $png='data:image/png;base64,'.base64_encode($result->getString());
-        return $this->render('kartu',['j'=>$jamaah,'qr'=>$png]);
+        Yii::$app->response->headers->set('Cache-Control', 'private, no-store');
+        return $this->render('kartu', ['j' => $jamaah, 'qr' => QrCardService::imageDataUri($jamaah->id)]);
     }
 }

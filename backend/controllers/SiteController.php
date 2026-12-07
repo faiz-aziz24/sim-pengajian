@@ -3,10 +3,10 @@ namespace backend\controllers;
 use Yii;
 use yii\web\Controller;
 use yii\filters\VerbFilter;
-use common\models\Jamaah;
-use common\services\{FotoJamaahService, PpgAksesKelas, ScopeAccess};
+use common\models\{Jamaah, KriteriaTaaruf};
+use common\services\{FotoJamaahService, PpgAksesKelas, QrCardService, ScopeAccess};
 use yii\base\UserException;
-use yii\web\{ForbiddenHttpException, UploadedFile};
+use yii\web\{BadRequestHttpException, ForbiddenHttpException, UploadedFile};
 class SiteController extends Controller
 {
     public function actions(){return ['error'=>['class'=>\yii\web\ErrorAction::class]];}
@@ -44,9 +44,27 @@ class SiteController extends Controller
         $this->layout='login';return $this->render('login',['error'=>$error]);
     }
     public function actionLogout(){Yii::$app->user->logout();return $this->redirect(['site/login']);}
-    public function actionPrivacy(){
-        if(Yii::$app->user->isGuest)return $this->redirect(['site/login']);
-        return $this->render('privacy',['account'=>Yii::$app->user->identity]);
+
+    public function actionQrSaya()
+    {
+        if (Yii::$app->user->isGuest) {
+            return $this->redirect(['site/login']);
+        }
+        $account = Yii::$app->user->identity;
+        Yii::$app->response->headers->set('Cache-Control', 'private, no-store');
+        return $this->render('/laporan/kartu', [
+            'j' => $account, 'qr' => QrCardService::imageDataUri($account->id), 'ownCard' => true,
+        ]);
+    }
+
+    public function actionPrivacy()
+    {
+        if (Yii::$app->user->isGuest) {
+            return $this->redirect(['site/login']);
+        }
+        $account = Yii::$app->user->identity;
+        $criteria = KriteriaTaaruf::findOne(['jamaah_id' => $account->id]) ?? new KriteriaTaaruf();
+        return $this->render('privacy', compact('account', 'criteria'));
     }
     public function actionUnggahFoto()
     {
@@ -83,21 +101,73 @@ class SiteController extends Controller
         return $this->redirect(['site/privacy']);
     }
 
-    public function actionTaarufConsent(){
-        if(Yii::$app->user->isGuest)throw new \yii\web\ForbiddenHttpException();
-        $j=Jamaah::findOne(Yii::$app->user->id);
-        $agreed=Yii::$app->request->post('consent')==='1';
-        if($agreed && (!$j->tanggal_lahir || strtotime($j->tanggal_lahir)>strtotime('-18 years')))
-            throw new \yii\web\ForbiddenHttpException('Persetujuan hanya dapat diberikan oleh orang dewasa.');
-        if ($agreed && !FotoJamaahService::hasCurrent($j)) {
-            Yii::$app->session->setFlash('danger', 'Unggah foto profil aktif sebelum memberikan persetujuan Ta’aruf.');
+    public function actionTaarufConsent()
+    {
+        if (Yii::$app->user->isGuest) {
+            throw new ForbiddenHttpException();
+        }
+        $request = Yii::$app->request;
+        $decision = $request->post('consent');
+        if (!in_array($decision, ['0', '1'], true)) {
+            throw new BadRequestHttpException('Pilihan persetujuan tidak valid.');
+        }
+        $agreed = $decision === '1';
+
+        try {
+            [$account, $criteria] = Yii::$app->db->transaction(function () use ($request, $agreed) {
+                $account = Jamaah::findForUpdate(Yii::$app->user->id);
+                if (!$account || !$account->is_active) {
+                    throw new ForbiddenHttpException();
+                }
+                $criteria = null;
+                if ($agreed) {
+                    if (!$account->tanggal_lahir || $account->tanggal_lahir > date('Y-m-d', strtotime('-18 years'))) {
+                        throw new ForbiddenHttpException('Persetujuan hanya dapat diberikan oleh orang dewasa.');
+                    }
+                    if (!FotoJamaahService::hasCurrent($account)) {
+                        throw new UserException('Unggah foto profil aktif sebelum memberikan persetujuan Ta’aruf.');
+                    }
+                    $criteria = KriteriaTaaruf::findOne(['jamaah_id' => $account->id]) ?? new KriteriaTaaruf(['jamaah_id' => $account->id]);
+                    $fields = $request->post($criteria->formName(), []);
+                    if (!is_array($fields)) {
+                        throw new BadRequestHttpException('Format kriteria tidak valid.');
+                    }
+                    foreach (KriteriaTaaruf::INPUT_FIELDS as $field) {
+                        $value = $fields[$field] ?? '';
+                        if (!is_string($value)) {
+                            throw new BadRequestHttpException('Format kriteria tidak valid.');
+                        }
+                        $criteria->$field = trim($value);
+                    }
+                    if (!$criteria->validate()) {
+                        return [$account, $criteria];
+                    }
+                    if (!$criteria->save(false)) {
+                        throw new UserException('Kriteria pribadi tidak dapat disimpan.');
+                    }
+                }
+
+                $account->is_ready_taaruf = $agreed ? 1 : 0;
+                $account->taaruf_consent_at = $agreed ? ($account->taaruf_consent_at ?? date('Y-m-d H:i:s')) : null;
+                if (!$account->save(false, ['is_ready_taaruf', 'taaruf_consent_at'])) {
+                    throw new UserException('Persetujuan tidak dapat disimpan.');
+                }
+                return [$account, $criteria];
+            });
+        } catch (UserException $error) {
+            if ($error instanceof \yii\web\HttpException) {
+                throw $error;
+            }
+            Yii::$app->session->setFlash('danger', $error->getMessage());
             return $this->redirect(['site/privacy']);
         }
-        $j->is_ready_taaruf=$agreed?1:0;
-        $j->taaruf_consent_at=$agreed?date('Y-m-d H:i:s'):null;
-        if(!$j->save(false,['is_ready_taaruf','taaruf_consent_at']))
-            throw new \RuntimeException('Tidak dapat menyimpan persetujuan.');
-        Yii::$app->session->setFlash('success',$agreed?'Persetujuan tercatat.':'Persetujuan dicabut; rekomendasi baru dinonaktifkan.');
+
+        if ($criteria && $criteria->hasErrors()) {
+            return $this->render('privacy', compact('account', 'criteria'));
+        }
+        Yii::$app->session->setFlash('success', $agreed
+            ? 'Persetujuan dan kriteria Ta’aruf tersimpan.'
+            : 'Persetujuan dicabut; rekomendasi baru dinonaktifkan.');
         return $this->redirect(['site/privacy']);
     }
     public function actionSwitchRole(){
