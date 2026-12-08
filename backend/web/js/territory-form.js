@@ -8,7 +8,7 @@
     const [locationPrompt, ...locationOptions] = location ? Array.from(location.options) : [];
     const hint = form.querySelector('[data-directory-hint]');
     const roleType = form.elements.role_type;
-    const globalOption = Array.from(level.options).find(option => option.value === 'GLOBAL');
+    const scopesByRole = form.dataset.roleScopes ? JSON.parse(form.dataset.roleScopes) : null;
     const label = members?.multiple ? 'peserta' : 'akun jamaah';
     const regions = Array.from(form.querySelectorAll('[data-territory-level]'));
     const fields = regions.map(region => region.querySelector('select'));
@@ -54,9 +54,12 @@
     });
 
     const refreshTerritory = () => {
-        if (globalOption) {
-            globalOption.disabled = roleType.value !== 'SUPERADMIN';
-            if (globalOption.disabled && level.value === 'GLOBAL') level.value = '';
+        if (scopesByRole) {
+            const allowed = scopesByRole[roleType.value] ?? [];
+            for (const option of level.options) {
+                option.disabled = Boolean(option.value) && !allowed.includes(option.value);
+            }
+            if (!allowed.includes(level.value)) level.value = allowed.length === 1 ? allowed[0] : '';
         }
         const { depth, key, ready, data } = territory();
         regions.forEach((region, index) => {

@@ -20,6 +20,7 @@ Gunakan hasil pilot sebagai pengukuran awal. Catat waktu penyelesaian, jumlah da
 | Pengguna | Pekerjaan utama |
 | --- | --- |
 | Superadmin Global | Menyiapkan wilayah, akun jamaah, peran operator, penceramah, dan pos infaq. Mencatat perubahan status jamaah. |
+| Kyai | Melihat data jamaah dan mengelola peran operator sesuai wilayah. Kyai Kelompok menambah dan mengubah profil jamaah di kelompoknya. |
 | Sekretaris | Menjadwalkan musyawarah, memilih peserta, mengantrekan undangan, mencatat kehadiran, dan mengesahkan notulensi. |
 | Operator Kurikulum | Melihat kurikulum PPG serta menjalankan operasional dan monitoring PPG sesuai cakupan dan penugasan. |
 | Operator Presensi | Menjadwalkan pengajian, mencatat kehadiran lewat QR atau pencarian nama dalam lingkup agenda, dan menyinkronkan catatan tertunda. |
@@ -59,6 +60,16 @@ Master Keluarga menyimpan satu data per nomor KK beserta anggota dan kepala kelu
 - **Uji penerimaan** — Operator yang mencoba membuka atau mengubah data di wilayah di luar penugasannya ditolak. Setelah Superadmin mengubah status jamaah menjadi nonaktif melalui mutasi, histori menyimpan status lama dan baru, lalu akun tersebut kehilangan akses.
 
 [Master Admin](../backend/controllers/AdminController.php) · [Akun dan peran](../backend/controllers/SiteController.php) · [Dashboard](../backend/controllers/DashboardController.php)
+
+### F01a Jamaah dan dashboard Kyai
+
+Kyai Kelompok dapat menambah dan mengubah profil jamaah di kelompok penugasannya. Kyai Desa dan Kyai Daerah dapat melihat daftar dan detail jamaah di wilayahnya. Dashboard menampilkan jumlah jamaah, jadwal pengajian mendatang yang mencakup wilayahnya, undangan musyawarah untuk akun Kyai sendiri, serta jumlah transaksi infaq bulan berjalan berdasarkan wilayah jamaah.
+
+- **Uji penerimaan** — Buat satu Kyai di tiap tingkat. Pastikan daftar dan detail mengikuti wilayah, serta hanya Kyai Kelompok yang dapat menyimpan profil jamaah dalam kelompoknya. Kirim undangan kepada akun Kyai dan akun lain, lalu periksa agenda yang muncul di masing-masing dashboard.
+
+Menu **Peran Operator** dapat digunakan Kyai untuk menambah, mengubah, dan menghapus penugasan operator di wilayahnya dan wilayah bawahannya. Penugasan Kyai dikelola berjenjang. Superadmin Global menunjuk Kyai Daerah, Kyai Daerah menunjuk Kyai Desa di daerahnya, dan Kyai Desa menunjuk Kyai Kelompok di desanya. Superadmin Global mengelola penugasan Superadmin.
+
+- **Uji penerimaan** — Uji penunjukan Kyai satu tingkat ke bawah dan kelola peran operator di wilayah sendiri. Uji penolakan saat memilih wilayah lain, memberi peran Superadmin sebagai Kyai, atau mengubah penugasan Kyai di luar jenjang yang berwenang.
 
 ### F02 Musyawarah dan notulensi
 
@@ -102,9 +113,9 @@ Modul PPG menyediakan master 17 jenjang dalam 4 fase, Semester 1 dan 2, katalog 
 
 ### F04 Jadwal pengajian dan presensi
 
-Operator Presensi membuka agenda dan memilih Hadir, Izin, Sakit, atau Alpa. Untuk presensi manual, operator mencari jamaah dari wilayah agenda sesuai cakupan perannya. Jamaah yang masuk dengan akun dapat menunjukkan kartu dari menu **QR Saya**. Operator bisa memakai kamera jika browser mendukung pemindaian, memakai pemindai eksternal, atau memasukkan token QR. Catatan QR yang tertunda dapat disinkronkan setelah koneksi pulih.
+Operator Presensi membuka agenda dan memilih Hadir, Izin, Sakit, atau Alpa. Untuk presensi manual, operator mencari jamaah dari wilayah agenda sesuai cakupan perannya. Jamaah yang masuk dengan akun dapat menunjukkan kartu dari menu **QR Saya**. Pemindaian dengan kamera langsung mencatat status Hadir. Pemindai eksternal dan pengisian token QR juga mencatat Hadir. Catatan QR yang tertunda dapat disinkronkan setelah koneksi pulih.
 
-- **Uji penerimaan** — Token sah untuk jamaah dalam cakupan menghasilkan satu catatan per jamaah per jadwal. Pemindaian ulang atau pengiriman ulang antrean mempertahankan catatan yang tersimpan. Token tidak sah dan presensi pada jadwal yang dibatalkan ditolak.
+- **Uji penerimaan** — Pindai QR untuk jamaah dalam cakupan dan periksa bahwa status Hadir langsung tercatat. Setiap jamaah memiliki satu catatan per jadwal. Pemindaian ulang atau pengiriman ulang antrean mempertahankan catatan yang tersimpan. Token tidak sah dan presensi pada jadwal yang dibatalkan ditolak.
 - **Uji penerimaan** — Buka halaman pindai saat online, putuskan koneksi, dan catat presensi. Setelah koneksi pulih, catatan yang diterima server tampil di daftar dan hilang dari antrean perangkat. Cabut izin kamera untuk memeriksa bahwa input token tetap dapat digunakan.
 - **Uji penerimaan** — Buka QR Saya dari akun jamaah. Uji pencarian nama pada agenda Kelompok, Desa, dan Daerah. Pilih salah satu status secara manual, lalu pindai QR jamaah yang sama dan periksa bahwa hanya ada satu catatan. Percobaan mencatat jamaah di luar wilayah agenda ditolak.
 
@@ -137,11 +148,15 @@ Rekap periode memuat saldo awal, penerimaan yang tercatat, dana yang diserahkan,
 
 ### F06 Persetujuan dan proses Ta’aruf
 
-Jamaah berusia 18 tahun ke atas memberi persetujuan melalui **Privasi Saya** dengan mengisi rentang usia pasangan, persentase minimal presensi, dan persentase minimal Capaian Mengaji. Persetujuan dapat dicabut melalui halaman yang sama. Calon tampil jika aktif, belum menikah, memiliki foto profil aktif, memberikan persetujuan, dan melengkapi kriteria pribadi. Setelah petugas memilih salah satu calon, daftar lawan jenis mengutamakan calon yang memenuhi kriteria kedua pihak dan mengecualikan jamaah satu KK. Skor yang dipakai v14 terdiri dari presensi 35%, Capaian Mengaji 35%, dan kedisiplinan shodaqoh rutin 30%. Komponen terakhir memakai jumlah bulan tercatat untuk jamaah berpenghasilan dan memberi skor penuh bagi jamaah tanpa penghasilan. Nominal sumbangan dikecualikan dari perhitungan.
+Jamaah berusia 18 tahun ke atas memberi persetujuan melalui **Privasi Saya** dengan mengisi rentang usia pasangan, persentase minimal presensi, dan persentase minimal Capaian Mengaji. Persetujuan dapat dicabut melalui halaman yang sama. Calon tampil jika aktif, belum menikah, memiliki foto profil aktif, memberikan persetujuan, dan melengkapi kriteria pribadi. Setelah petugas memilih salah satu calon, daftar lawan jenis diurutkan dari persentase kecocokan tertinggi. Persentase dihitung dari jumlah kriteria yang terpenuhi dibagi enam, dengan tiga kriteria berbobot sama dari masing-masing pihak. Calon dengan kecocokan di bawah 100% tetap dapat dipilih. Jamaah satu KK dikecualikan. Skor yang dipakai v14 terdiri dari presensi 35%, Capaian Mengaji 35%, dan kedisiplinan shodaqoh rutin 30%. Komponen terakhir memakai jumlah bulan tercatat untuk jamaah berpenghasilan dan memberi skor penuh bagi jamaah tanpa penghasilan. Nominal sumbangan dikecualikan dari perhitungan.
 
 - **Uji penerimaan** — Kandidat yang belum dewasa, nonaktif, sudah menikah, tanpa persetujuan atau foto profil aktif, atau di luar cakupan petugas tidak muncul pada daftar yang bersangkutan. Setelah persetujuan dicabut, kandidat tidak dapat digunakan untuk rekomendasi baru.
 - **Uji penerimaan** — Login sebagai jamaah dewasa tanpa peran operator, unggah foto, dan periksa bahwa persetujuan memerlukan kriteria lengkap. Simpan kriteria, lalu cabut persetujuan. Ganti foto dan periksa riwayatnya dari akun pemilik.
-- **Uji penerimaan** — Pilih calon pria lalu ulangi dari calon wanita. Calon yang memenuhi kriteria dua arah muncul paling atas, sementara calon satu KK dikecualikan. Simpan sebagai `REKOMENDASI` setelah kedua kriteria terpenuhi. Petugas dapat melanjutkan ke `PENGAJUAN`, `PROSES_TAARUF`, dan `DISETUJUI` atau membatalkan dari tahap yang masih berjalan. Catatan pembina dan keputusan hanya dapat diakses petugas berwenang.
+Tab **Jamaah Siap Ta’aruf** menampilkan laki-laki dan perempuan dalam satu daftar. **Detail** memuat data diri serta anggota keluarga dalam cakupan petugas. **Riwayat** menampilkan pasangan terdahulu, tahap terakhir, serta alasan dan pihak yang membatalkan jika tercatat. Begitu rekomendasi disimpan, kedua calon disembunyikan dari daftar dan Select2 sampai proses dibatalkan. Calon dapat tampil kembali jika masih memenuhi syarat. Tab **Timeline Proses Rahasia** menampilkan detail pasangan, tindakan sesuai tahap, serta waktu, petugas, dan catatan pada setiap perpindahan tahap yang dicatat.
+
+Setelah `DISETUJUI`, petugas dapat mencatat tanggal akad atau membatalkan dengan alasan dan pihak pengambil keputusan. Pencatatan akad menutup proses dengan status `MENIKAH` dan memperbarui status pernikahan kedua jamaah. Keanggotaan KK yang ada tetap tercatat. Timeline menampilkan **Menunggu KK baru** sampai nomor KK bersama tersedia dan kedua jamaah ditempatkan pada KK tersebut melalui Master Keluarga dan Master Jamaah.
+
+- **Uji penerimaan** — Pilih calon pria lalu ulangi dari calon wanita. Calon tampil dari persentase kecocokan tertinggi ke terendah. Simpan pasangan dengan kecocokan di bawah 100% sebagai `REKOMENDASI`. Pastikan pasangan satu KK dikecualikan dari daftar dan ditolak saat disimpan. Lanjutkan hingga `DISETUJUI`, lalu uji pencatatan akad dan perubahan status kedua jamaah tanpa memindah KK. Pada proses lain, uji pembatalan dan tampilkan alasannya pada riwayat calon. Catatan pembina dan keputusan hanya dapat diakses petugas berwenang.
 
 **Usulan untuk pilot** — Saat salah satu pihak mencabut persetujuan, hentikan kemajuan proses aktif dan beri petugas berwenang cara menutupnya. Batasi akses riwayat proses sesuai kebijakan retensi yang disahkan pengurus.
 

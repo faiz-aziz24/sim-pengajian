@@ -6,7 +6,7 @@ use Yii;
 /** Model for `operator_roles`. Generated from the v14 schema, not editable by Gii. */
 class OperatorRoles extends BaseModel
 {
-    public const ROLE_TYPES = ['SEKRETARIS', 'KURIKULUM', 'PRESENSI', 'KEUANGAN', 'PERNIKAHAN_TAARUF', 'KEMATIAN_SOSIAL', 'SUPERADMIN'];
+    public const ROLE_TYPES = ['SEKRETARIS', 'KURIKULUM', 'PRESENSI', 'KEUANGAN', 'PERNIKAHAN_TAARUF', 'KEMATIAN_SOSIAL', 'KYAI', 'SUPERADMIN'];
 
     public static function tableName() { return 'operator_roles'; }
     public function rules() { return [

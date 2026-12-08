@@ -4,7 +4,7 @@ namespace backend\controllers;
 
 use backend\models\{AdminMaster, JamaahOptions, ServerDataTable};
 use common\models\{BaseModel, Daerah, Desa, HistoriMutasiJamaah, Jamaah, Keluarga, Kelompok, OperatorRoles, RiwayatFotoJamaah};
-use common\services\{FotoJamaahService, KeluargaService, ScopeAccess, TerritoryDirectory};
+use common\services\{FotoJamaahService, KeluargaService, OperatorRoleAccess, ScopeAccess, TerritoryDirectory};
 use Yii;
 use yii\base\UserException;
 use yii\db\{Expression, IntegrityException, Query};
@@ -13,17 +13,7 @@ use yii\web\{BadRequestHttpException, ForbiddenHttpException, NotFoundHttpExcept
 
 class AdminController extends BaseController
 {
-    public function beforeAction($action)
-    {
-        if (!parent::beforeAction($action)) {
-            return false;
-        }
-        $role = ScopeAccess::requireRole('SUPERADMIN');
-        if ($role->scope_level !== 'GLOBAL') {
-            throw new ForbiddenHttpException('Hanya SUPERADMIN GLOBAL.');
-        }
-        return true;
-    }
+    private ?OperatorRoleAccess $roleAccess = null;
 
     public function actionIndex($entity = 'daerah')
     {
@@ -61,6 +51,7 @@ class AdminController extends BaseController
             $select['daerah_id'] = new Expression('COALESCE([[daerah_id.nama_daerah]], [[daerah_induk.nama_daerah]])');
         }
         if ($entity === 'role') {
+            $this->roleAccess->filterList($query);
             foreach (['daerah_id', 'desa_id', 'kelompok_id'] as $field) {
                 [$related] = AdminMaster::LOOKUPS[$field];
                 $query->leftJoin([$field => $related::tableName()], "[[$field.id]] = [[m.$field]]");
@@ -73,7 +64,8 @@ class AdminController extends BaseController
 
         $page = ServerDataTable::page($query, $select);
         foreach ($page['data'] as &$row) {
-            $row['actions'] = $this->renderPartial('_actions', ['entity' => $entity, 'id' => $row['id']]);
+            $editable = $entity !== 'role' || $this->roleAccess->canManage($row['role_type'], $row['scope_level']);
+            $row['actions'] = $editable ? $this->renderPartial('_actions', ['entity' => $entity, 'id' => $row['id']]) : '—';
         }
         unset($row);
         return $this->asJson($page);
@@ -86,6 +78,8 @@ class AdminController extends BaseController
         $model = $id === null ? new $class() : $this->findRecord($class, $id);
         if ($model->isNewRecord) {
             $model->loadDefaultValues();
+        } elseif ($model instanceof OperatorRoles) {
+            $this->roleAccess->requireAssignment($model->role_type, $model->scope_level, $model->getAttributes());
         }
 
         $newFamily = $model instanceof Jamaah ? $this->inlineFamily() : null;
@@ -108,7 +102,8 @@ class AdminController extends BaseController
         $optionAttributes = [];
         $parentIds = [];
         foreach ($lookups as $field => [$related, $name]) {
-            $query = $related::find()->orderBy([$name => SORT_ASC, 'id' => SORT_ASC]);
+            $query = $entity === 'role' ? $this->roleAccess->territories(array_search($field, TerritoryDirectory::FIELDS, true)) : $related::find();
+            $query->orderBy([$name => SORT_ASC, 'id' => SORT_ASC]);
             $parentField = $parentFields[$field] ?? null;
             if ($parentField === null) {
                 $options[$field] = $query->select($name)->indexBy('id')->column();
@@ -139,16 +134,18 @@ class AdminController extends BaseController
         $submittedDaerah = Yii::$app->request->post('daerah_id');
         $selectedDaerah = is_scalar($submittedDaerah) ? $submittedDaerah : ($parentIds['desa_id'][$selectedDesa] ?? null);
         if ($entity === 'role') {
+            $actorTerritory = $this->roleAccess->territory;
             $territories = [];
             foreach (TerritoryDirectory::FIELDS as $field) {
                 $territories[$field] = ['options' => $options[$field], 'attributes' => $optionAttributes[$field] ?? []];
             }
             $data = [
-                'daerah_id' => $selectedDaerah ?? ($model->scope_level === 'DAERAH' ? $model->daerah_id : null),
-                'desa_id' => $selectedDesa,
-                'kelompok_id' => $model->kelompok_id,
+                'daerah_id' => $selectedDaerah ?? $model->daerah_id ?? $actorTerritory['daerah_id'],
+                'desa_id' => $selectedDesa ?? $actorTerritory['desa_id'],
+                'kelompok_id' => $model->kelompok_id ?? $actorTerritory['kelompok_id'],
             ];
-            return $this->render('role-form', compact('model', 'territories', 'data'));
+            $scopesByRole = $this->roleAccess->scopesByRole;
+            return $this->render('role-form', compact('model', 'territories', 'data', 'scopesByRole'));
         }
 
         return $this->render('form', compact('entity', 'master', 'model', 'options', 'optionAttributes',
@@ -157,20 +154,19 @@ class AdminController extends BaseController
 
     public function actionRoleJamaah()
     {
+        $access = OperatorRoleAccess::current();
         $request = Yii::$app->request;
         $roleType = $request->get('role_type');
         $level = $request->get('scope_level');
         if (!in_array($roleType, OperatorRoles::ROLE_TYPES, true) || !is_string($level)) {
             throw new BadRequestHttpException('Pilih peran dan cakupan.');
         }
-        if ($level === 'GLOBAL' && $roleType !== 'SUPERADMIN') {
-            throw new ForbiddenHttpException('Cakupan Global hanya tersedia untuk Superadmin.');
-        }
         try {
             $territory = TerritoryDirectory::resolve($level, $request->getQueryParams());
         } catch (UserException $exception) {
             throw new BadRequestHttpException($exception->getMessage());
         }
+        $access->requireAssignment($roleType, $level, $territory);
         return $this->asJson(JamaahOptions::page(TerritoryDirectory::jamaah($level, $territory)));
     }
 
@@ -188,8 +184,12 @@ class AdminController extends BaseController
         try {
             $photos = Yii::$app->db->transaction(function () use ($class, $entity, $id) {
                 $model = $this->findRecord($class, $id, true);
+                if ($model instanceof OperatorRoles) {
+                    $this->roleAccess->requireAssignment($model->role_type, $model->scope_level, $model->getAttributes());
+                }
                 if (($entity === 'jamaah' && (string) $model->id === (string) Yii::$app->user->id)
-                    || ($entity === 'role' && (string) $model->id === (string) ScopeAccess::currentRole()->id)) {
+                    || ($model instanceof OperatorRoles && $model->role_type === 'SUPERADMIN'
+                        && (string) $model->id === (string) ScopeAccess::currentRole()->id)) {
                     throw new UserException('Akun atau peran yang sedang digunakan tidak dapat dihapus.');
                 }
                 if ($this->hasReferences($model)) {
@@ -201,7 +201,7 @@ class AdminController extends BaseController
                 }
                 return $files;
             });
-        } catch (NotFoundHttpException $exception) {
+        } catch (ForbiddenHttpException | NotFoundHttpException $exception) {
             throw $exception;
         } catch (IntegrityException $exception) {
             return $this->handle(new UserException('Data masih digunakan oleh catatan lain.'), $route);
@@ -217,6 +217,7 @@ class AdminController extends BaseController
 
     public function actionMutasi($id)
     {
+        $this->requireGlobalAdmin();
         $this->onlyPost();
         $status = Yii::$app->request->post('status_baru');
         if (!in_array($status, AdminMaster::JAMAAH_STATUSES, true)) {
@@ -258,10 +259,22 @@ class AdminController extends BaseController
 
     private function master(string $entity): array
     {
+        if ($entity === 'role') {
+            $this->roleAccess = OperatorRoleAccess::current();
+        } else {
+            $this->requireGlobalAdmin();
+        }
         if (!isset(AdminMaster::DEFINITIONS[$entity])) {
             throw new NotFoundHttpException('Jenis data master tidak ditemukan.');
         }
         return AdminMaster::DEFINITIONS[$entity];
+    }
+
+    private function requireGlobalAdmin(): void
+    {
+        if (ScopeAccess::requireRole('SUPERADMIN')->scope_level !== 'GLOBAL') {
+            throw new ForbiddenHttpException('Hanya SUPERADMIN GLOBAL.');
+        }
     }
 
     private function findRecord(string $class, $id, bool $lock = false): BaseModel
@@ -313,21 +326,6 @@ class AdminController extends BaseController
             }
         }
         $valid = $model->validate();
-        if ($model instanceof OperatorRoles && $valid) {
-            try {
-                $territory = TerritoryDirectory::resolve($model->scope_level, $input + $model->getAttributes());
-                $assignmentChanged = $model->isNewRecord;
-                foreach (['jamaah_id', 'role_type', 'scope_level', ...TerritoryDirectory::FIELDS] as $field) {
-                    $assignmentChanged = $assignmentChanged || (string) $model->$field !== (string) $model->getOldAttribute($field);
-                }
-                if ($assignmentChanged && !TerritoryDirectory::jamaah($model->scope_level, $territory)
-                    ->andWhere(['jamaah.id' => $model->jamaah_id])->exists()) {
-                    $model->addError('jamaah_id', 'Akun jamaah harus berasal dari wilayah sesuai cakupan peran.');
-                }
-            } catch (UserException $exception) {
-                $model->addError('scope_level', $exception->getMessage());
-            }
-        }
         if ($model instanceof Kelompok && !$model->hasErrors('desa_id') && array_key_exists('daerah_id', $input)
             && (!is_scalar($input['daerah_id']) || (string) $model->desa?->daerah_id !== (string) $input['daerah_id'])) {
             $model->addError('desa_id', 'Desa induk harus berada di Daerah yang dipilih.');
@@ -373,7 +371,7 @@ class AdminController extends BaseController
         }
 
         if ($model instanceof OperatorRoles
-            && !$model->isNewRecord && (string) $model->id === (string) ScopeAccess::currentRole()->id
+            && $model->getOldAttribute('role_type') === 'SUPERADMIN' && (string) $model->id === (string) ScopeAccess::currentRole()->id
             && ((string) $model->jamaah_id !== (string) Yii::$app->user->id
                 || $model->role_type !== 'SUPERADMIN' || $model->scope_level !== 'GLOBAL')) {
             $model->addError('role_type', 'Pindah ke peran Superadmin Global lain sebelum mengubah peran yang sedang digunakan.');
@@ -381,6 +379,9 @@ class AdminController extends BaseController
 
         if (!$valid || $model->hasErrors()) {
             return false;
+        }
+        if ($model instanceof OperatorRoles) {
+            $this->roleAccess->requireAssignment($model->role_type, $model->scope_level, $model->getAttributes());
         }
 
         $filename = null;
@@ -391,7 +392,10 @@ class AdminController extends BaseController
                 $filename = FotoJamaahService::stage($upload);
                 $model->foto_profil = $filename;
             }
-            return Yii::$app->db->transaction(function () use ($model, $newFamily, $filename) {
+            return Yii::$app->db->transaction(function () use ($model, $newFamily, $filename, $input) {
+                if ($model instanceof OperatorRoles) {
+                    return $this->saveRole($model, $input);
+                }
                 if ($model instanceof Jamaah) {
                     KeluargaService::saveMember($model, $newFamily);
                     if ($filename !== null) {
@@ -427,6 +431,38 @@ class AdminController extends BaseController
             $model->foto_profil = $before['foto_profil'] ?? null;
         }
         return false;
+    }
+
+    private function saveRole(OperatorRoles $model, array $input): bool
+    {
+        // Lock accounts before role rows, as OperatorRoles::beforeSave() does for scope consistency.
+        $accounts = array_unique(array_filter([$model->jamaah_id, $model->getOldAttribute('jamaah_id')]));
+        sort($accounts, SORT_REGULAR);
+        foreach ($accounts as $id) {
+            Jamaah::findForUpdate($id) ?? throw new UserException('Akun jamaah tidak ditemukan.');
+        }
+
+        $current = $model->isNewRecord ? null : $this->findRecord(OperatorRoles::class, $model->id, true);
+        if ($current) {
+            $this->roleAccess->requireAssignment($current->role_type, $current->scope_level, $current->getAttributes());
+        }
+        $territory = TerritoryDirectory::resolve($model->scope_level, $input + $model->getAttributes());
+        $this->roleAccess->requireAssignment($model->role_type, $model->scope_level, $territory);
+
+        $assignmentChanged = $model->isNewRecord;
+        foreach (['jamaah_id', 'role_type', 'scope_level', ...TerritoryDirectory::FIELDS] as $field) {
+            $old = (string) $model->getOldAttribute($field);
+            if ($current && (string) $current->$field !== $old) {
+                throw new UserException('Penugasan baru saja diperbarui. Muat ulang halaman untuk mengeditnya.');
+            }
+            $assignmentChanged = $assignmentChanged || (string) $model->$field !== $old;
+        }
+        if ($assignmentChanged && !TerritoryDirectory::jamaah($model->scope_level, $territory)
+            ->andWhere(['jamaah.id' => $model->jamaah_id])->exists()) {
+            $model->addError('jamaah_id', 'Akun jamaah harus berasal dari wilayah sesuai cakupan peran.');
+            return false;
+        }
+        return $model->save(false);
     }
 
     private function hasReferences(BaseModel $model): bool

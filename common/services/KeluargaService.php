@@ -32,7 +32,7 @@ final class KeluargaService
         }
     }
 
-    public static function saveMember(Jamaah $member, ?Keluarga $newFamily): void
+    public static function saveMember(Jamaah $member, ?Keluarga $newFamily, $requiredGroup = null): void
     {
         $oldId = $member->getOldAttribute('keluarga_id');
         $targetId = $member->keluarga_id;
@@ -45,10 +45,19 @@ final class KeluargaService
 
         if (!$member->isNewRecord) {
             $current = Jamaah::findForUpdate($member->id);
+            if ($requiredGroup !== null && (!$current || (string) $current->kelompok_id !== (string) $requiredGroup)) {
+                throw new UserException('Wilayah jamaah berubah. Buka kembali daftar jamaah.');
+            }
             if (!$current || (string) $current->keluarga_id !== (string) $oldId
                 || $current->hubungan_keluarga !== $member->getOldAttribute('hubungan_keluarga')) {
                 throw new UserException('Keanggotaan baru saja diperbarui. Muat ulang formulir Jamaah.');
             }
+        }
+        if ($requiredGroup !== null && $targetId !== null && !Jamaah::findBySql(
+            'SELECT id FROM {{jamaah}} WHERE keluarga_id = :keluarga AND kelompok_id = :kelompok LIMIT 1 LOCK IN SHARE MODE',
+            [':keluarga' => $targetId, ':kelompok' => $requiredGroup]
+        )->one()) {
+            throw new UserException('Pilih keluarga yang tersedia di kelompok Anda.');
         }
         if ($newFamily) {
             self::saveFamily($newFamily);

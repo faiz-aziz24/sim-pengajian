@@ -25,6 +25,7 @@ $entity = Yii::$app->controller->actionParams['entity'] ?? 'daerah';
 
 $nav = [
     ['Dashboard', 'dashboard/index', 'layout-dashboard', []],
+    ['Jamaah', 'jamaah/index', 'users', ['KYAI']],
     ['Privasi Saya', 'site/privacy', 'shield-lock', []],
     ['QR Saya', 'site/qr-saya', 'qrcode', []],
     ['Sekretaris', 'sekretaris/index', 'notebook', ['SEKRETARIS']],
@@ -70,6 +71,9 @@ $this->beginPage();
                         continue;
                     }
                     if ($allowed && !$isSuperadmin && !$assignedClassLink && !array_intersect($roleTypes, $allowed)) {
+                        continue;
+                    }
+                    if ($target === 'jamaah/index' && $isSuperadmin) {
                         continue;
                     }
                     if ($target === 'keuangan/index'): ?>
@@ -119,6 +123,13 @@ $this->beginPage();
                             <?php endforeach ?>
                         </div>
                     </details>
+                <?php elseif (in_array('KYAI', $roleTypes, true)):
+                    $active = $controller === 'admin' && ($entity === 'role' || $route === 'admin/role-jamaah');
+                    ?>
+                    <a class="app-nav-link<?= $active ? ' active' : '' ?>" href="<?= Html::encode(Url::to(['admin/index', 'entity' => 'role'])) ?>"
+                        <?= $active ? 'aria-current="page"' : '' ?>>
+                        <i class="ti ti-settings" aria-hidden="true"></i> Peran Operator
+                    </a>
                 <?php endif ?>
             </nav>
             <?php if (!$guest): ?>

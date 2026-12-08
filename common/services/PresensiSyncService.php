@@ -40,7 +40,10 @@ class PresensiSyncService
         if (!is_string($qrToken)) {
             throw new UserException('Token QR tidak valid.');
         }
-        return self::recordParticipant($jadwalId, QrCardService::jamaahId(trim($qrToken)), $status, $offlineEventId === '' ? null : $offlineEventId);
+        if ($status !== 'HADIR') {
+            throw new UserException('Scan QR hanya untuk status Hadir. Pilih status lain melalui Presensi Manual.');
+        }
+        return self::recordParticipant($jadwalId, QrCardService::jamaahId(trim($qrToken)), 'HADIR', $offlineEventId === '' ? null : $offlineEventId);
     }
 
     public static function recordManual($jadwalId, $jamaahId, $status = 'HADIR'): array

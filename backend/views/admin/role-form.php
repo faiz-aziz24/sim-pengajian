@@ -1,8 +1,7 @@
 <?php
 
 use backend\assets\TerritoryFormAsset;
-use common\models\OperatorRoles;
-use yii\helpers\{Html, Url};
+use yii\helpers\{Html, Json, Url};
 
 $this->title = ($model->isNewRecord ? 'Tambah ' : 'Edit ') . 'Peran Operator';
 TerritoryFormAsset::register($this);
@@ -10,18 +9,24 @@ $route = ['admin/form', 'entity' => 'role'];
 if (!$model->isNewRecord) {
     $route['id'] = $model->id;
 }
-$roleTypes = array_combine(OperatorRoles::ROLE_TYPES, array_map(
-    static fn ($role) => str_replace('_', ' ', $role),
-    OperatorRoles::ROLE_TYPES
+$roleTypes = array_combine(array_keys($scopesByRole), array_map(
+    static fn ($role) => str_replace('_', ' ', $role), array_keys($scopesByRole)
 ));
 $scopes = ['DAERAH' => 'Daerah', 'DESA' => 'Desa', 'KELOMPOK' => 'Kelompok', 'GLOBAL' => 'Global'];
+$scopes = array_intersect_key($scopes, array_flip(array_merge(...array_values($scopesByRole))));
+$allowed = $scopesByRole[$model->role_type] ?? [];
+$scopeOptions = [];
+foreach ($scopes as $level => $label) {
+    $scopeOptions[$level] = ['disabled' => !in_array($level, $allowed, true)];
+}
 $jamaah = $model->jamaah;
 $selected = $jamaah ? [
     $jamaah->id => $jamaah->nama_lengkap . ' · ' . $jamaah->kelompok->nama_kelompok . ' · ' . $jamaah->kelompok->desa->nama_desa,
 ] : [];
 ?>
 <div class="card admin-form">
-    <?= Html::beginForm($route, 'post', ['id' => 'peran-operator', 'data-territory-form' => true]) ?>
+    <?= Html::beginForm($route, 'post', ['id' => 'peran-operator', 'data-territory-form' => true,
+        'data-role-scopes' => Json::encode($scopesByRole)]) ?>
     <div class="card-body">
         <?= Html::errorSummary($model, ['class' => 'alert alert-danger', 'header' => false]) ?>
         <div class="row g-3">
@@ -36,9 +41,9 @@ $selected = $jamaah ? [
                 <?= Html::dropDownList('scope_level', $model->scope_level, $scopes, [
                     'id' => 'scope_level', 'class' => 'form-select', 'prompt' => 'Pilih cakupan', 'required' => true,
                     'data-territory-scope' => true, 'aria-describedby' => 'cakupan-hint',
-                    'options' => ['GLOBAL' => ['disabled' => $model->role_type !== 'SUPERADMIN']],
+                    'options' => $scopeOptions,
                 ]) ?>
-                <div id="cakupan-hint" class="form-hint">Semua peran satu akun memakai cakupan dan wilayah yang sama. Global tersedia untuk Superadmin.</div>
+                <div id="cakupan-hint" class="form-hint">Semua peran satu akun memakai cakupan dan wilayah yang sama. Penugasan Kyai mengikuti jenjang wilayah.</div>
             </div>
             <?= $this->render('/shared/_territory', ['level' => $model->scope_level, 'data' => $data, 'territories' => $territories]) ?>
             <div class="col-12">

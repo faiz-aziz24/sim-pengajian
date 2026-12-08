@@ -2,7 +2,7 @@
 
 namespace common\services;
 
-use common\models\{Jamaah, KriteriaTaaruf};
+use common\models\{Jamaah, KriteriaTaaruf, ProsesTaaruf};
 use yii\base\InvalidArgumentException;
 use yii\db\{Expression, Query};
 use yii\web\ForbiddenHttpException;
@@ -21,17 +21,6 @@ class TaarufService
             && (KriteriaTaaruf::findOne(['jamaah_id' => $jamaah->id])?->validate() ?? false);
     }
 
-    public static function compatible(array $male, array $female): bool
-    {
-        return self::matchesCriteria($male, $female) && self::matchesCriteria($female, $male);
-    }
-
-    private static function matchesCriteria(array $criteria, array $candidate): bool
-    {
-        return $candidate['umur'] >= $criteria['min_usia'] && $candidate['umur'] <= $criteria['max_usia']
-            && $candidate['score_presensi'] >= $criteria['min_presensi_pct'] && $candidate['score_materi'] >= $criteria['min_materi_pct'];
-    }
-
     public static function candidates($desiredGender, $limit = 50): array
     {
         $rows = self::scored(self::directory($desiredGender)->limit(500))
@@ -45,7 +34,28 @@ class TaarufService
         return self::findCandidate($jamaah->jenis_kelamin, (string) $jamaah->id);
     }
 
+    public static function hasProcessInStatuses(array $jamaahIds, array $statuses = ProsesTaaruf::BLOCKING_STATUSES): bool
+    {
+        return self::processesInStatuses($statuses)->andWhere(['or',
+            ['pria_jamaah_id' => $jamaahIds], ['wanita_jamaah_id' => $jamaahIds],
+        ])->exists();
+    }
+
     public static function options(string $gender, string $term, int $offset, ?string $partnerId = null): array
+    {
+        $page = self::candidatePage($gender, $term, $offset, $partnerId, false);
+        $results = [];
+        foreach ($page['rows'] as $row) {
+            $option = ['id' => (string) $row['id'], 'text' => self::optionLabel($row)];
+            if (isset($row['kriteria_terpenuhi'])) {
+                $option['kecocokan'] = self::compatibilityLabel((int) $row['kriteria_terpenuhi']);
+            }
+            $results[] = $option;
+        }
+        return ['results' => $results, 'pagination' => ['more' => $page['nextOffset'] !== null], 'nextOffset' => $page['nextOffset']];
+    }
+
+    public static function candidatePage(?string $gender, string $term, int $offset, ?string $partnerId, bool $byScore = true): array
     {
         $directory = self::directory($gender)->andFilterWhere(['or',
             ['like', 'j.nama_lengkap', $term], ['like', 'k.nama_kelompok', $term],
@@ -63,7 +73,10 @@ class TaarufService
 
         $query = self::scored($directory);
         if ($partner !== null) {
-            $query->addSelect(['kecocokan' => self::matchRank($partner)])->addOrderBy(['kecocokan' => SORT_DESC]);
+            $query->addSelect(['kriteria_terpenuhi' => self::criteriaMet($partner)])
+                ->addOrderBy(['kriteria_terpenuhi' => SORT_DESC]);
+        } elseif ($byScore) {
+            $query->addOrderBy(['composite_score' => SORT_DESC]);
         }
         $query->addOrderBy(['calon.nama_lengkap' => SORT_ASC, 'calon.id' => SORT_ASC]);
 
@@ -78,19 +91,13 @@ class TaarufService
                         $next = $offset;
                         break 2;
                     }
-                    $option = ['id' => (string) $row['id'], 'text' => self::optionLabel($row)];
-                    if ($partner !== null) {
-                        $matches = (int) $row['kecocokan'] === 2;
-                        $option['disabled'] = !$matches;
-                        $option['text'] .= $matches ? ' · Cocok dua arah' : ' · Kriteria belum terpenuhi';
-                    }
-                    $selected[] = $option;
+                    $selected[] = $row;
                 }
                 ++$offset;
             }
         } while (count($batch) === $batchSize);
 
-        return ['results' => $selected, 'pagination' => ['more' => $next !== null], 'nextOffset' => $next];
+        return ['rows' => $selected, 'nextOffset' => $next];
     }
 
     public static function optionLabel(array $row): string
@@ -99,21 +106,27 @@ class TaarufService
         return "{$row['nama_lengkap']} · {$row['nama_kelompok']} · {$row['umur']} tahun · Skor $score";
     }
 
+    public static function compatibilityLabel(int $criteriaMet): string
+    {
+        $percentage = number_format($criteriaMet * 100 / 6, 1, ',', '');
+        return 'Kecocokan ' . rtrim(rtrim($percentage, '0'), ',') . '%';
+    }
+
     private static function findCandidate(string $gender, string $id): ?array
     {
         $row = self::scored(self::directory($gender)->andWhere(['j.id' => $id]))->one();
         return $row && self::hasPhoto($row) ? $row : null;
     }
 
-    private static function directory(string $gender): Query
+    private static function directory(?string $gender): Query
     {
         $role = ScopeAccess::requireRole('PERNIKAHAN_TAARUF');
-        if (!in_array($gender, ['L', 'P'], true)) {
+        if ($gender !== null && !in_array($gender, ['L', 'P'], true)) {
             throw new InvalidArgumentException('Gender tidak valid.');
         }
 
         $query = (new Query())->select([
-            'j.id', 'j.nama_lengkap', 'j.tanggal_lahir', 'j.keluarga_id', 'k.nama_masjid', 'k.nama_kelompok', 'd.daerah_id',
+            'j.id', 'j.nama_lengkap', 'j.jenis_kelamin', 'j.tanggal_lahir', 'j.keluarga_id', 'k.nama_masjid', 'k.nama_kelompok', 'd.daerah_id',
             'j.is_berpenghasilan', 'foto_id' => 'foto.id', 'foto_berkas' => 'foto.nama_berkas',
             'kt.min_usia', 'kt.max_usia', 'kt.min_presensi_pct', 'kt.min_materi_pct',
             'umur' => new Expression('TIMESTAMPDIFF(YEAR, j.tanggal_lahir, :hariIni)', [':hariIni' => date('Y-m-d')]),
@@ -122,20 +135,29 @@ class TaarufService
             ->innerJoin(['d' => 'desa'], 'd.id = k.desa_id')
             ->innerJoin(['foto' => 'riwayat_foto_jamaah'], 'foto.jamaah_id = j.id AND foto.nama_berkas = j.foto_profil')
             ->innerJoin(['kt' => 'kriteria_taaruf'], 'kt.jamaah_id = j.id')
-            ->where(['j.jenis_kelamin' => $gender, 'j.status_pernikahan' => 'BELUM_MENIKAH',
+            ->where(['j.status_pernikahan' => 'BELUM_MENIKAH',
                 'j.status_jamaah' => 'AKTIF', 'j.is_active' => 1, 'j.is_ready_taaruf' => 1])
+            ->andFilterWhere(['j.jenis_kelamin' => $gender])
             ->andWhere(['is not', 'j.taaruf_consent_at', null])
             ->andWhere(['<=', 'j.tanggal_lahir', date('Y-m-d', strtotime('-18 years'))])
             ->andWhere(['>=', 'kt.min_usia', 18])
             ->andWhere(new Expression('kt.max_usia BETWEEN kt.min_usia AND kt.min_usia + 70'))
             ->andWhere(['between', 'kt.min_presensi_pct', 0, 100])
-            ->andWhere(['between', 'kt.min_materi_pct', 0, 100]);
+            ->andWhere(['between', 'kt.min_materi_pct', 0, 100])
+            ->andWhere(['not exists', self::processesInStatuses(ProsesTaaruf::BLOCKING_STATUSES)->andWhere('pria_jamaah_id = j.id')])
+            ->andWhere(['not exists', self::processesInStatuses(ProsesTaaruf::BLOCKING_STATUSES)->andWhere('wanita_jamaah_id = j.id')]);
 
         $groups = ScopeAccess::groupIds($role);
         if ($groups !== null) {
             $query->andWhere(['j.kelompok_id' => $groups]);
         }
         return $query;
+    }
+
+    private static function processesInStatuses(array $statuses): Query
+    {
+        return (new Query())->select(new Expression('1'))->from(ProsesTaaruf::tableName())
+            ->where(['status_proses' => $statuses]);
     }
 
     private static function scored(Query $directory): Query
@@ -174,15 +196,15 @@ class TaarufService
         ]);
     }
 
-    private static function matchRank(array $partner): Expression
+    private static function criteriaMet(array $partner): Expression
     {
         return new Expression(<<<'SQL'
-CASE WHEN calon.umur BETWEEN :minUsia AND :maxUsia
-    AND calon.score_presensi >= :minPresensi AND calon.score_materi >= :minMateri
-    THEN CASE WHEN :usiaPasangan BETWEEN calon.min_usia AND calon.max_usia
-        AND :presensiPasangan >= calon.min_presensi_pct AND :materiPasangan >= calon.min_materi_pct THEN 2 ELSE 1 END
-    ELSE 0
-END
+(CASE WHEN calon.umur BETWEEN :minUsia AND :maxUsia THEN 1 ELSE 0 END
+    + CASE WHEN calon.score_presensi >= :minPresensi THEN 1 ELSE 0 END
+    + CASE WHEN calon.score_materi >= :minMateri THEN 1 ELSE 0 END
+    + CASE WHEN :usiaPasangan BETWEEN calon.min_usia AND calon.max_usia THEN 1 ELSE 0 END
+    + CASE WHEN :presensiPasangan >= calon.min_presensi_pct THEN 1 ELSE 0 END
+    + CASE WHEN :materiPasangan >= calon.min_materi_pct THEN 1 ELSE 0 END)
 SQL, [
             ':minUsia' => $partner['min_usia'], ':maxUsia' => $partner['max_usia'],
             ':minPresensi' => $partner['min_presensi_pct'], ':minMateri' => $partner['min_materi_pct'],

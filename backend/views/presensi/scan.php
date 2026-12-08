@@ -32,7 +32,7 @@ JS);
         'syncUrl' => Url::to(['presensi/sync']),
         'csrfToken' => Yii::$app->request->getCsrfToken(),
     ]) . ';', View::POS_HEAD);
-    $this->registerJsFile(Url::base() . '/js/presensi-offline.js?v=2', ['depends' => [TerritoryFormAsset::class]]);
+    $this->registerJsFile(Url::base() . '/js/presensi-offline.js?v=3', ['depends' => [TerritoryFormAsset::class]]);
 }
 ?>
 <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
@@ -68,20 +68,17 @@ JS);
                 <?= Html::endForm() ?>
             </div>
             <div class="card mt-3">
-                <div class="card-header"><h2 class="card-title">Scan QR Jamaah</h2></div>
+                <div class="card-header"><h2 class="card-title">Scan QR · Hadir</h2></div>
                 <div class="card-body">
                     <video id="qr-video" class="w-100 rounded" autoplay muted playsinline style="max-height:240px;background:#222"></video>
                     <?= Html::button('Mulai Kamera', ['id' => 'start-camera', 'class' => 'btn btn-outline-primary my-3 w-100']) ?>
                     <?= Html::beginForm($mark, 'post', ['id' => 'presensi-form']) ?>
                     <?= Html::label('Token Kartu QR', 'qr_token', ['class' => 'form-label required']) ?>
-                    <?= Html::textarea('qr_token', '', [
-                        'id' => 'qr_token', 'class' => 'form-control mb-3', 'rows' => 2, 'required' => true,
+                    <?= Html::textInput('qr_token', '', [
+                        'id' => 'qr_token', 'class' => 'form-control mb-3', 'autocomplete' => 'off',
+                        'spellcheck' => 'false', 'required' => true,
                     ]) ?>
-                    <?= Html::label('Status', 'status', ['class' => 'form-label']) ?>
-                    <?= Html::dropDownList('status', 'HADIR', PresensiJamaah::STATUS_LABELS, [
-                        'id' => 'status', 'class' => 'form-select mb-3',
-                    ]) ?>
-                    <?= Html::submitButton('Simpan QR', ['class' => 'btn btn-primary']) ?>
+                    <?= Html::submitButton('Catat Hadir', ['class' => 'btn btn-primary']) ?>
                     <?= Html::endForm() ?>
                     <div id="sync-state" role="status" class="alert alert-info mt-3">Memeriksa antrean presensi…</div>
                     <?= Html::button('Sinkronkan Sekarang', ['id' => 'sync-now', 'class' => 'btn btn-outline-secondary']) ?>
