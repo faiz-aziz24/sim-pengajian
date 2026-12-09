@@ -4,6 +4,7 @@
 
     const level = form.querySelector('[data-territory-scope]');
     const members = form.querySelector('select[data-source]');
+    const participantRoles = form.querySelector('select[data-participant-roles]');
     const location = form.querySelector('select[data-location-filter]');
     const [locationPrompt, ...locationOptions] = location ? Array.from(location.options) : [];
     const hint = form.querySelector('[data-directory-hint]');
@@ -44,7 +45,12 @@
             url: members.dataset.source,
             dataType: 'json',
             delay: 200,
-            data: params => ({ ...territory().data, term: params.term || '', page: params.page || 1 }),
+            data: params => ({
+                ...territory().data,
+                ...(participantRoles ? { role_types: Array.from(participantRoles.selectedOptions, option => option.value) } : {}),
+                term: params.term || '',
+                page: params.page || 1,
+            }),
             transport: (params, success, failure) => {
                 pendingRequest = $.ajax(params);
                 pendingRequest.then(success, failure);
@@ -52,6 +58,17 @@
             },
         },
     });
+
+    if (participants && participantRoles) {
+        $(participantRoles).select2({
+            width: '100%',
+            placeholder: 'Semua peran operator',
+            closeOnSelect: false,
+        }).on('change', () => {
+            participants.select2('close');
+            pendingRequest?.abort();
+        });
+    }
 
     const refreshTerritory = () => {
         if (scopesByRole) {
@@ -94,7 +111,9 @@
         }
         selection = key;
         participants.prop('disabled', !ready);
-        hint.textContent = ready ? 'Cari nama jamaah, username, atau Kelompok.' : `Lengkapi cakupan wilayah untuk mencari ${label}.`;
+        hint.textContent = ready
+            ? (participantRoles ? 'Cari nama operator, username, atau Kelompok.' : 'Cari nama jamaah, username, atau Kelompok.')
+            : `Lengkapi cakupan wilayah untuk mencari ${label}.`;
     };
 
     form.addEventListener('change', event => {

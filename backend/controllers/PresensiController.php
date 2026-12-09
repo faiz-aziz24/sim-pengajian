@@ -1,15 +1,22 @@
 <?php
 namespace backend\controllers;
 use backend\models\{JamaahOptions, ServerDataTable, TerritoryOptions};
-use common\models\{JadwalPengajian, Kelompok, Penceramah, PresensiJamaah};
-use common\services\{JadwalMateriService, JadwalPengajianService, PresensiSyncService, ScopeAccess, TerritoryDirectory};
+use common\models\{JadwalMateri, JadwalPengajian, Jamaah, Kelompok, OperatorRoles, PresensiJamaah};
+use common\services\{JadwalMateriService, JadwalPemateriService, JadwalPengajianService, PresensiAgendaAccess, PresensiGenerusService, PresensiSyncService, ScopeAccess, TerritoryDirectory};
 use Yii;
 use yii\base\UserException;
 use yii\db\{Expression, Query};
 use yii\web\{BadRequestHttpException, ForbiddenHttpException, HttpException, NotFoundHttpException};
 class PresensiController extends BaseController
 {
-    public function beforeAction($a){if(!parent::beforeAction($a))return false;ScopeAccess::requireRole('PRESENSI');return true;}
+    public function beforeAction($action)
+    {
+        if (!parent::beforeAction($action)) {
+            return false;
+        }
+        PresensiAgendaAccess::role();
+        return true;
+    }
     private const COLUMNS = [
         'judul_kegiatan' => 'Kegiatan',
         'tingkat' => 'Tingkat',
@@ -17,6 +24,7 @@ class PresensiController extends BaseController
         'masjid' => 'Lokasi Masjid',
         'waktu_mulai' => 'Mulai',
         'status_kegiatan' => 'Status',
+        'jenis_agenda' => 'Jenis agenda',
     ];
 
     public function actionIndex()
@@ -32,6 +40,7 @@ class PresensiController extends BaseController
             ->leftJoin(['r' => 'daerah'], '[[r.id]] = COALESCE([[jadwal_pengajian.daerah_id]], [[d.daerah_id]])')
             ->innerJoin(['lokasi' => 'kelompok'], '[[lokasi.id]] = [[jadwal_pengajian.lokasi_masjid_id]]');
         ScopeAccess::filter($query, 'jadwal_pengajian');
+        $query->andWhere(['jadwal_pengajian.jenis_agenda'=>array_keys(PresensiAgendaAccess::types())]);
         $page = ServerDataTable::page($query, [
             'id' => 'jadwal_pengajian.id',
             'judul_kegiatan' => 'jadwal_pengajian.judul_kegiatan',
@@ -40,17 +49,21 @@ class PresensiController extends BaseController
             'masjid' => 'lokasi.nama_masjid',
             'waktu_mulai' => 'jadwal_pengajian.waktu_mulai',
             'status_kegiatan' => 'jadwal_pengajian.status_kegiatan',
+            'jenis_agenda' => new Expression("CASE WHEN jadwal_pengajian.jenis_agenda='GENERUS' THEN 'Generus' ELSE 'Umum' END"),
+            'agenda_type' => 'jadwal_pengajian.jenis_agenda',
             'daerah_id' => 'r.id',
             'desa_id' => 'd.id',
             'kelompok_id' => 'k.id',
         ]);
-        $role = ScopeAccess::currentRole();
+        $role = PresensiAgendaAccess::role();
+        $recordable = PresensiAgendaAccess::types(true);
         foreach ($page['data'] as &$row) {
             $row['actions'] = $this->renderPartial('_actions', [
                 'id' => $row['id'],
+                'canRecord' => isset($recordable[$row['agenda_type']]),
                 'editable' => JadwalPengajianService::canEdit($row['tingkat'], $row['status_kegiatan'], $row, $role),
             ]);
-            unset($row['daerah_id'], $row['desa_id'], $row['kelompok_id']);
+            unset($row['agenda_type'], $row['daerah_id'], $row['desa_id'], $row['kelompok_id']);
         }
         unset($row);
         return $this->asJson($page);
@@ -65,7 +78,7 @@ class PresensiController extends BaseController
     {
         $schedule = $this->schedule($id);
         if (!JadwalPengajianService::canEdit($schedule->tingkat, $schedule->status_kegiatan,
-            JadwalPengajianService::selectedTerritory($schedule), ScopeAccess::currentRole())) {
+            JadwalPengajianService::selectedTerritory($schedule), PresensiAgendaAccess::role())) {
             throw new ForbiddenHttpException('Jadwal ini tidak dapat diedit.');
         }
         return $this->form($schedule);
@@ -73,12 +86,32 @@ class PresensiController extends BaseController
 
     private function form(JadwalPengajian $schedule)
     {
-        $levels = TerritoryDirectory::levelsForScope(ScopeAccess::currentRole()->scope_level);
+        $role = PresensiAgendaAccess::role();
+        $types = PresensiAgendaAccess::types();
+        $fixedScope = $role->scope_level !== 'GLOBAL';
+        $levels = TerritoryDirectory::levelsForScope($role->scope_level);
         $data = JadwalPengajianService::selectedTerritory($schedule) + $schedule->getAttributes([
             'judul_kegiatan', 'lokasi_masjid_id', 'waktu_mulai', 'waktu_selesai',
         ]);
         $data['tingkat'] = $schedule->tingkat ?? array_key_first($levels);
-        $materials = $schedule->isNewRecord ? [] : $schedule->getMateri()->select(JadwalMateriService::FIELDS)->asArray()->all();
+        $data['jenis_agenda'] = $schedule->jenis_agenda ?? array_key_first($types);
+        $fixedData = [];
+        if ($fixedScope) {
+            $fixedData = ['tingkat'=>$role->scope_level] + JadwalPengajianService::resolveScope([], $role);
+            if ($role->scope_level === 'KELOMPOK') {
+                $fixedData['lokasi_masjid_id'] = $role->kelompok_id;
+            }
+        }
+        $data = $fixedData + $data;
+        $selected = $schedule->isNewRecord ? [] : PresensiGenerusService::selected($schedule->id);
+        $stored = $schedule->isNewRecord ? [] : $schedule->getMateri()->with('pemateri')->all();
+        $materials = array_map(static fn (JadwalMateri $row) => $row->getAttributes(JadwalMateriService::FIELDS), $stored);
+        $speakers = [];
+        foreach ($stored as $row) {
+            if ($row->pemateri) {
+                $speakers[$row->pemateri_jamaah_id] = $row->pemateri->nama_lengkap;
+            }
+        }
         $error = null;
         $request = Yii::$app->request;
         if ($request->isPost) {
@@ -86,6 +119,7 @@ class PresensiController extends BaseController
             foreach (array_intersect_key($post, $data) as $field => $value) {
                 $data[$field] = is_scalar($value) ? (string) $value : null;
             }
+            $data = $fixedData + $data;
             try {
                 $materials = JadwalMateriService::input($post) ?? $materials;
                 JadwalPengajianService::save($schedule->id, $post);
@@ -95,10 +129,25 @@ class PresensiController extends BaseController
                 throw $exception;
             } catch (UserException $exception) {
                 $error = $exception->getMessage();
+                if ($data['jenis_agenda'] === 'GENERUS') {
+                    try {
+                        $ids = PresensiGenerusService::input($post);
+                        $territory = JadwalPengajianService::resolveScope($data, $role);
+                        if ($ids !== null) {
+                            $retained = array_filter($selected, static fn ($row) => in_array((string)$row['id'], $ids, true));
+                            $eligible = PresensiGenerusService::candidates($data['tingkat'], $territory)
+                                ->andWhere(['jamaah.id'=>array_diff($ids, array_column($retained, 'id'))])
+                                ->select(['id'=>'jamaah.id','text'=>PresensiGenerusService::label()])->asArray()->all();
+                            $selected = [...$retained, ...$eligible];
+                        }
+                    } catch (UserException) {
+                        // Keep the saved selection if the submitted list cannot be used.
+                    }
+                }
             }
         }
 
-        $territories = TerritoryOptions::forActiveRole();
+        $territories = $fixedScope ? [] : TerritoryOptions::forActiveRole();
         $locationQuery = Kelompok::find()->with('desa');
         ScopeAccess::filter($locationQuery, 'kelompok');
         $places = [];
@@ -111,10 +160,118 @@ class PresensiController extends BaseController
                 'data-kelompok-id' => $location->id,
             ];
         }
-        $speakers = Penceramah::find()->select('j.nama_lengkap')
-            ->innerJoin(['j' => 'jamaah'], '[[j.id]] = [[penceramah.jamaah_id]]')
-            ->indexBy('penceramah.id')->orderBy(['j.nama_lengkap' => SORT_ASC, 'penceramah.id' => SORT_ASC])->column();
-        return $this->render('form', compact('schedule', 'levels', 'data', 'territories', 'places', 'placeAttributes', 'speakers', 'materials', 'error'));
+        if ($error !== null) {
+            $speakerIds = [];
+            foreach ($materials as $row) {
+                $id = $row['pemateri_jamaah_id'] ?? null;
+                if (isset(JadwalMateri::JENIS[$row['jenis']]) && TerritoryDirectory::isId($id) && !isset($speakers[$id])) {
+                    $speakerIds[$row['jenis']][] = $id;
+                }
+            }
+            if ($speakerIds) {
+                try {
+                    $territory = JadwalPengajianService::resolveScope($data, $role);
+                    $selection = new JadwalPengajian(['tingkat' => $data['tingkat']]);
+                    JadwalPengajianService::applyPeriod($selection, $data);
+                    foreach ($speakerIds as $type => $ids) {
+                        $speakers += JadwalPemateriService::eligible($type, $selection->tingkat, $territory, $selection->waktu_mulai)
+                            ->andWhere(['jamaah.id' => $ids])->select(['jamaah.nama_lengkap', 'jamaah.id'])->indexBy('id')->column();
+                    }
+                } catch (UserException) {
+                    // The original validation error is displayed above the form.
+                }
+            }
+        }
+        $mubalighIds = [];
+        foreach ($materials as $row) {
+            $id = $row['pemateri_jamaah_id'] ?? null;
+            if (isset($speakers[$id]) && in_array($row['jenis'], JadwalPemateriService::MUBALIGH_MATERIALS, true)) {
+                $mubalighIds[] = $id;
+            }
+        }
+        $mubalighLabels = [];
+        if ($mubalighIds) {
+            try {
+                $territory = JadwalPengajianService::resolveScope($data, $role);
+                $mubalighLabels = JadwalPemateriService::mubalighLabels($mubalighIds, $territory);
+            } catch (UserException) {
+                // Incomplete or invalid territory is already shown by the schedule form.
+            }
+        }
+        $jenjang = isset($types['GENERUS']) ? (new Query())->from('mst_ppg_jenjang')->select('nama')->indexBy('kode')->orderBy('urutan')->column() : [];
+        $selectedJenjang = array_intersect(
+            array_filter((array) $request->post('jenjang_generus', []), 'is_string'),
+            array_keys($jenjang)
+        );
+        $hasActivePeriod = isset($types['GENERUS']) && (new Query())->from('ppg_periode')->where(['is_active'=>1])->exists();
+        return $this->render('form', compact('schedule', 'levels', 'data', 'territories', 'places', 'placeAttributes',
+            'speakers', 'mubalighLabels', 'materials', 'error', 'types', 'fixedScope', 'role', 'selected', 'jenjang', 'selectedJenjang', 'hasActivePeriod'));
+    }
+
+    public function actionSpeakerOptions($id = null)
+    {
+        $role = PresensiAgendaAccess::role();
+        if ($id !== null) {
+            $existing = $this->schedule($id);
+            if (!JadwalPengajianService::canEdit($existing->tingkat, $existing->status_kegiatan,
+                JadwalPengajianService::selectedTerritory($existing), $role)) {
+                throw new ForbiddenHttpException('Jadwal ini tidak dapat diedit.');
+            }
+        }
+        $data = Yii::$app->request->getQueryParams();
+        $type = $data['jenis'] ?? null;
+        if (!is_string($type) || !isset(JadwalMateri::JENIS[$type])) {
+            throw new BadRequestHttpException('Pilih jenis materi.');
+        }
+        try {
+            $territory = JadwalPengajianService::resolveScope($data, $role);
+            $schedule = new JadwalPengajian(['id' => $id, 'tingkat' => $data['tingkat'] ?? $role->scope_level]);
+            JadwalPengajianService::applyPeriod($schedule, $data);
+        } catch (HttpException $exception) {
+            throw $exception;
+        } catch (UserException $exception) {
+            throw new BadRequestHttpException($exception->getMessage());
+        }
+        $page = JamaahOptions::page(JadwalPemateriService::available($type, $territory, $schedule));
+        if (in_array($type, JadwalPemateriService::MUBALIGH_MATERIALS, true)) {
+            $labels = JadwalPemateriService::mubalighLabels(array_column($page['results'], 'id'), $territory);
+            foreach ($page['results'] as &$speaker) {
+                if (isset($labels[$speaker['id']])) {
+                    $speaker['text'] .= ' · ' . $labels[$speaker['id']];
+                }
+            }
+            unset($speaker);
+        }
+        return $this->asJson($page);
+    }
+
+    public function actionGenerusOptions()
+    {
+        PresensiAgendaAccess::requireType('GENERUS');
+        $role = PresensiAgendaAccess::role();
+        $data = Yii::$app->request->getQueryParams();
+        $jenjang = $data['jenjang'] ?? [];
+        if (is_string($jenjang)) {
+            $jenjang = $jenjang === '' ? [] : [$jenjang];
+        }
+        if (!is_array($jenjang) || !array_is_list($jenjang) || count($jenjang) > 50) {
+            throw new BadRequestHttpException('Jenjang PPG tidak valid.');
+        }
+        foreach ($jenjang as $kode) {
+            if (!is_string($kode) || $kode === '' || strlen($kode) > 24) {
+                throw new BadRequestHttpException('Jenjang PPG tidak valid.');
+            }
+        }
+        try {
+            $territory = JadwalPengajianService::resolveScope($data, $role);
+        } catch (HttpException $exception) {
+            throw $exception;
+        } catch (UserException $exception) {
+            throw new BadRequestHttpException($exception->getMessage());
+        }
+        $level = $data['tingkat'] ?? $role->scope_level;
+        return $this->asJson(JamaahOptions::page(PresensiGenerusService::candidates($level, $territory)
+            ->andFilterWhere(['c.jenjang_kode'=>array_unique($jenjang)]), PresensiGenerusService::label()));
     }
 
     private function schedule($id): JadwalPengajian
@@ -122,13 +279,17 @@ class PresensiController extends BaseController
         if (!TerritoryDirectory::isId($id)) {
             throw new NotFoundHttpException('Jadwal pengajian tidak ditemukan.');
         }
-        return ScopeAccess::requireRecord(JadwalPengajian::findOne((string) $id));
+        $schedule = ScopeAccess::requireRecord(JadwalPengajian::findOne((string) $id));
+        PresensiAgendaAccess::requireType($schedule->jenis_agenda);
+        return $schedule;
     }
 
     public function actionScan($id)
     {
         $schedule = $this->schedule($id);
-        $records = PresensiJamaah::find()->where(['jadwal_id' => $schedule->id])->with('jamaah')
+        PresensiAgendaAccess::requireType($schedule->jenis_agenda, true);
+        $visible = ScopeAccess::filter(Jamaah::find(), 'jamaah')->select('jamaah.id');
+        $records = PresensiJamaah::find()->where(['jadwal_id' => $schedule->id, 'jamaah_id'=>$visible])->with('jamaah')
             ->orderBy(['id' => SORT_DESC])->limit(100)->all();
         return $this->render('scan', compact('schedule', 'records'));
     }
@@ -136,6 +297,7 @@ class PresensiController extends BaseController
     public function actionParticipants($id)
     {
         $schedule = $this->schedule($id);
+        PresensiAgendaAccess::requireType($schedule->jenis_agenda, true);
         if ($schedule->status_kegiatan === 'CANCELLED') {
             throw new BadRequestHttpException('Jadwal dibatalkan.');
         }
@@ -143,7 +305,8 @@ class PresensiController extends BaseController
             ->where(['p.jadwal_id' => $schedule->id])
             ->andWhere('[[p.jamaah_id]] = [[jamaah.id]]');
         $available = PresensiSyncService::participantQuery($schedule)->andWhere(['not exists', $recorded]);
-        return $this->asJson(JamaahOptions::page($available));
+        $label = $schedule->jenis_agenda === 'GENERUS' ? new Expression("CONCAT_WS(' · ', jamaah.nama_lengkap, r.jenjang_nama, k.nama_kelompok)") : null;
+        return $this->asJson(JamaahOptions::page($available, $label));
     }
 
     public function actionMark($id)
@@ -164,7 +327,7 @@ class PresensiController extends BaseController
         }
         return $this->ok($result['status'] === 'created' ? 'Presensi tersimpan.' : 'Presensi sudah tercatat.', $route);
     }
-    public function actionSync(){ $this->onlyPost();Yii::$app->response->format=\yii\web\Response::FORMAT_JSON;
+    public function actionSync(){ $this->onlyPost();ScopeAccess::requireRole(OperatorRoles::ATTENDANCE_ROLES);Yii::$app->response->format=\yii\web\Response::FORMAT_JSON;
         $body=Yii::$app->request->getBodyParams();return ['results'=>PresensiSyncService::batch((array)($body['events']??[]))];
     }
 }

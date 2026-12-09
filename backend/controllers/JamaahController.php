@@ -7,6 +7,7 @@ use common\models\{Jamaah, Keluarga, OperatorRoles};
 use common\services\{KeluargaService, ScopeAccess, TerritoryDirectory};
 use Yii;
 use yii\base\UserException;
+use yii\db\IntegrityException;
 use yii\helpers\Html;
 use yii\validators\DateValidator;
 use yii\web\{BadRequestHttpException, ForbiddenHttpException, NotFoundHttpException};
@@ -68,6 +69,7 @@ class JamaahController extends BaseController
 
         $person = $id === null ? new Jamaah(['kelompok_id' => $role->kelompok_id, 'status_pernikahan' => 'BELUM_MENIKAH'])
             : $this->findPerson($id);
+        $canCreateLogin = KeluargaService::canCreateGroupLogin($person);
         $families = Keluarga::find();
         ScopeAccess::filter($families, 'keluarga');
         $choices = $families->select('no_kk')->indexBy('id')->orderBy(['no_kk' => SORT_ASC])->column();
@@ -81,7 +83,23 @@ class JamaahController extends BaseController
                 $value = trim((string) $value);
                 $person->$field = $value === '' ? null : $value;
             }
+            $username = Yii::$app->request->post('username', '');
+            $password = Yii::$app->request->post('password', '');
+            if (!is_string($username) || !is_string($password)) {
+                throw new BadRequestHttpException('Format akun login tidak valid.');
+            }
+            $username = trim($username);
+            $createLogin = $password !== '' || ($username !== '' && $username !== (string) $person->username);
+            if ($createLogin) {
+                if (!$canCreateLogin) {
+                    throw new ForbiddenHttpException('Akun login jamaah ini hanya dapat dikelola oleh Superadmin.');
+                }
+                $person->username = $username === '' ? null : $username;
+            }
             $valid = $person->validate();
+            if ($createLogin && ($username === '' || !Jamaah::isValidNewPassword($password))) {
+                $person->addError('username', 'Isi username dan kata sandi awal yang terdiri dari 12–72 byte.');
+            }
             if ($person->keluarga_id !== null && !isset($choices[$person->keluarga_id])) {
                 $person->addError('keluarga_id', 'Pilih keluarga yang tersedia di kelompok Anda.');
             }
@@ -89,16 +107,25 @@ class JamaahController extends BaseController
                 $person->addError('tanggal_lahir', 'Tanggal lahir tidak valid.');
             }
             if ($valid && !$person->hasErrors()) {
+                if ($createLogin) {
+                    $person->setPassword($password);
+                }
                 try {
                     Yii::$app->db->transaction(fn () => KeluargaService::saveMember($person, null, $role->kelompok_id));
                     return $this->ok($id === null ? 'Jamaah ditambahkan.' : 'Data jamaah diperbarui.', ['jamaah/view', 'id' => $person->id]);
                 } catch (UserException $error) {
                     $person->addError('id', $error->getMessage());
+                } catch (IntegrityException $error) {
+                    if ((int) ($error->errorInfo[1] ?? 0) !== 1062 || !$createLogin) {
+                        throw $error;
+                    }
+                    $person->addError('username', 'Username sudah digunakan.');
                 }
             }
         }
 
-        return $this->render('form', ['person' => $person, 'fields' => $this->labels(), 'families' => $choices, 'id' => $id]);
+        return $this->render('form', ['person' => $person, 'fields' => $this->labels(), 'families' => $choices,
+            'id' => $id, 'canCreateLogin' => $canCreateLogin]);
     }
 
     private function findPerson($id): Jamaah

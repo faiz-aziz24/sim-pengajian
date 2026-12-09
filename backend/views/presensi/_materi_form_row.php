@@ -1,11 +1,17 @@
 <?php
 
 use common\models\JadwalMateri;
+use common\services\JadwalPemateriService;
 use yii\helpers\Html;
 
 $prefix = 'materi[' . $index . ']';
 $type = $row['jenis'] ?? 'CERAMAH';
 $quran = $type === 'ALQURAN';
+$speakerId = $row['pemateri_jamaah_id'] ?? '';
+$selection = isset($speakers[$speakerId]) ? [$speakerId => $speakers[$speakerId]] : [];
+if ($selection && isset($mubalighLabels[$speakerId]) && in_array($type, JadwalPemateriService::MUBALIGH_MATERIALS, true)) {
+    $selection[$speakerId] .= ' · ' . $mubalighLabels[$speakerId];
+}
 ?>
 <fieldset class="border rounded p-3 mb-3" data-material-row>
     <legend class="float-none w-auto px-1 fs-4 fw-semibold" data-material-number>Materi</legend>
@@ -18,10 +24,10 @@ $quran = $type === 'ALQURAN';
             ]) ?>
         </div>
         <div class="col-sm-6">
-            <?= Html::label('Pemateri', 'materi-' . $index . '-pemateri_id', ['class' => 'form-label', 'data-material-label' => 'pemateri_id']) ?>
-            <?= Html::dropDownList($prefix . '[pemateri_id]', $row['pemateri_id'] ?? '', $speakers, [
-                'id' => 'materi-' . $index . '-pemateri_id', 'class' => 'form-select', 'prompt' => 'Pilih pemateri (opsional)',
-                'data-material-field' => 'pemateri_id',
+            <?= Html::label('Pemateri', 'materi-' . $index . '-pemateri_jamaah_id', ['class' => 'form-label', 'data-material-label' => 'pemateri_jamaah_id']) ?>
+            <?= Html::dropDownList($prefix . '[pemateri_jamaah_id]', $speakerId, $selection, [
+                'id' => 'materi-' . $index . '-pemateri_jamaah_id', 'class' => 'form-select', 'prompt' => '',
+                'data-material-field' => 'pemateri_jamaah_id',
             ]) ?>
         </div>
         <?php foreach (['surat' => ['Nama surah', 120], 'ayat' => ['Nomor ayat', 100]] as $field => [$label, $length]): ?>

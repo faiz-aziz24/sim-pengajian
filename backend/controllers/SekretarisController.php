@@ -5,11 +5,31 @@ use backend\models\{JamaahOptions, ServerDataTable, TerritoryOptions};
 use yii\base\UserException;
 use yii\db\Expression;
 use yii\web\{BadRequestHttpException, ForbiddenHttpException, HttpException, NotFoundHttpException};
-use common\services\{MusyawarahService, ScopeAccess, TerritoryDirectory, WaGatewayService};
-use common\models\{Jamaah, Musyawarah, NotulensiMusyawarah, PesertaMusyawarah};
+use common\services\{MusyawarahService, PresensiSyncService, ScopeAccess, TerritoryDirectory, WaGatewayService};
+use common\models\{Jamaah, Musyawarah, NotulensiMusyawarah, OperatorRoles, PesertaMusyawarah};
 class SekretarisController extends BaseController
 {
-    public function beforeAction($a){if(!parent::beforeAction($a))return false;ScopeAccess::requireRole('SEKRETARIS');return true;}
+    private bool $mudaMudi = false;
+    private array $params = [];
+
+    public function beforeAction($action)
+    {
+        if (!parent::beforeAction($action)) {
+            return false;
+        }
+        $kind = Yii::$app->request->get('agenda');
+        if ($kind !== null && $kind !== 'MUDA_MUDI') {
+            throw new BadRequestHttpException('Jenis agenda tidak valid.');
+        }
+        $this->mudaMudi = $kind === 'MUDA_MUDI';
+        $manage = !in_array($action->id, ['index', 'data', 'view', 'scan', 'attendance-options', 'mark', 'sync'], true);
+        MusyawarahService::role($this->mudaMudi, $manage);
+        if ($this->mudaMudi) {
+            $this->params = ['agenda' => 'MUDA_MUDI'];
+            Yii::$app->response->headers->set('Cache-Control', 'private, no-store');
+        }
+        return true;
+    }
     private const COLUMNS = [
         'judul_musyawarah' => 'Agenda',
         'jenis_musyawarah' => 'Jenis',
@@ -22,7 +42,10 @@ class SekretarisController extends BaseController
 
     public function actionIndex()
     {
-        return $this->render('index', ['columns' => self::COLUMNS]);
+        return $this->render('index', [
+            'columns' => self::COLUMNS, 'params' => $this->params, 'mudaMudi' => $this->mudaMudi,
+            'canManage' => MusyawarahService::canManage($this->mudaMudi),
+        ]);
     }
 
     public function actionData()
@@ -31,18 +54,22 @@ class SekretarisController extends BaseController
             ->leftJoin(['k' => 'kelompok'], '[[k.id]] = [[musyawarah.kelompok_id]]')
             ->leftJoin(['d' => 'desa'], '[[d.id]] = COALESCE([[musyawarah.desa_id]], [[k.desa_id]])')
             ->leftJoin(['r' => 'daerah'], '[[r.id]] = COALESCE([[musyawarah.daerah_id]], [[d.daerah_id]])');
-        ScopeAccess::filter($query, 'musyawarah');
+        MusyawarahService::filter($query, $this->mudaMudi);
 
         $select = ['id' => 'musyawarah.id'];
         foreach (array_keys(self::COLUMNS) as $field) {
             $select[$field] = 'musyawarah.' . $field;
         }
+        if ($this->mudaMudi) {
+            $select['jenis_musyawarah'] = new Expression("'Muda-Mudi'");
+        }
         $select['wilayah'] = new Expression("CONCAT_WS(' · ', [[r.nama_daerah]], [[d.nama_desa]], [[k.nama_kelompok]])");
         $page = ServerDataTable::page($query, $select);
-        $levels = MusyawarahService::levels();
+        $levels = MusyawarahService::canManage($this->mudaMudi) ? MusyawarahService::levels($this->mudaMudi) : [];
         foreach ($page['data'] as &$row) {
             $row['actions'] = $this->renderPartial('_actions', [
-                'id' => $row['id'],
+                'id' => $row['id'], 'params' => $this->params,
+                'canScan' => $this->mudaMudi && $row['status_musyawarah'] !== 'CANCELLED',
                 'editable' => MusyawarahService::canEdit($row['tingkat_wilayah'], $row['status_musyawarah'], $levels),
             ]);
         }
@@ -52,6 +79,9 @@ class SekretarisController extends BaseController
 
     public function actionParticipants()
     {
+        if ($this->mudaMudi) {
+            throw new NotFoundHttpException('Peserta Musyawarah Muda-Mudi ditentukan otomatis.');
+        }
         $request = Yii::$app->request;
         try {
             $query = MusyawarahService::participantQuery($request->getQueryParams());
@@ -72,7 +102,7 @@ class SekretarisController extends BaseController
     public function actionUpdate($id)
     {
         $agenda = $this->agenda($id);
-        if (!MusyawarahService::canEdit($agenda->tingkat_wilayah, $agenda->status_musyawarah, MusyawarahService::levels())) {
+        if (!MusyawarahService::canEdit($agenda->tingkat_wilayah, $agenda->status_musyawarah, MusyawarahService::levels($this->mudaMudi))) {
             throw new ForbiddenHttpException('Agenda ini tidak dapat diedit.');
         }
         return $this->form($agenda);
@@ -81,7 +111,11 @@ class SekretarisController extends BaseController
     private function form(Musyawarah $agenda)
     {
         $creating = $agenda->isNewRecord;
-        $levels = MusyawarahService::levels();
+        $mudaMudi = $this->mudaMudi;
+        $params = $this->params;
+        $role = MusyawarahService::role($mudaMudi);
+        $fixedScope = $mudaMudi && $role->scope_level !== 'GLOBAL';
+        $levels = MusyawarahService::levels($this->mudaMudi);
         $data = MusyawarahService::selectedTerritory($agenda) + [
             'tingkat_wilayah' => $agenda->tingkat_wilayah ?? array_key_first($levels),
             'jenis_musyawarah' => $agenda->jenis_musyawarah ?? 'RUTIN_BULANAN',
@@ -91,22 +125,30 @@ class SekretarisController extends BaseController
             'lokasi_tempat' => $agenda->lokasi_tempat,
             'catatan' => $agenda->catatan,
         ];
-        $existing = $creating ? [] : PesertaMusyawarah::find()->select('jamaah_id')->where(['musyawarah_id' => $agenda->id])->column();
+        if ($fixedScope) {
+            $field = TerritoryDirectory::FIELDS[$role->scope_level];
+            $data = TerritoryDirectory::resolve($role->scope_level, [$field => $role->$field]) + $data;
+        }
+        $existing = $creating || $mudaMudi ? [] : PesertaMusyawarah::find()->select('jamaah_id')->where(['musyawarah_id' => $agenda->id])->column();
         $participantIds = $existing;
         $error = null;
         $request = Yii::$app->request;
+        $selectedRoles = array_intersect(
+            array_filter((array) $request->post('role_types', []), 'is_string'),
+            OperatorRoles::ROLE_TYPES
+        );
         if ($request->isPost) {
             $post = $request->post();
             foreach (array_intersect_key($post, $data) as $field => $value) {
                 $data[$field] = is_scalar($value) ? (string) $value : null;
             }
             try {
-                $participantIds = $this->participantInput($post);
+                $participantIds = $mudaMudi ? [] : $this->participantInput($post);
                 $saved = $creating
-                    ? MusyawarahService::create($post, $participantIds)
-                    : MusyawarahService::update($agenda->id, $post, $participantIds);
+                    ? MusyawarahService::create($post, $participantIds, $mudaMudi)
+                    : MusyawarahService::update($agenda->id, $post, $participantIds, $mudaMudi);
                 return $this->ok($creating ? 'Agenda berhasil ditambahkan.' : 'Perubahan agenda berhasil disimpan.',
-                    ['sekretaris/view', 'id' => $saved->id]);
+                    ['sekretaris/view', 'id' => $saved->id] + $params);
             } catch (HttpException $exception) {
                 throw $exception;
             } catch (UserException $exception) {
@@ -114,7 +156,7 @@ class SekretarisController extends BaseController
             }
         }
 
-        $territories = TerritoryOptions::forActiveRole();
+        $territories = $fixedScope ? [] : TerritoryOptions::forActiveRole();
         $selected = [];
         $ids = array_values(array_filter($participantIds, [TerritoryDirectory::class, 'isId']));
         if ($ids) {
@@ -128,7 +170,8 @@ class SekretarisController extends BaseController
             }
         }
 
-        return $this->render('form', compact('agenda', 'levels', 'data', 'territories', 'selected', 'error'));
+        return $this->render('form', compact('agenda', 'levels', 'data', 'territories', 'selected', 'selectedRoles',
+            'error', 'params', 'mudaMudi', 'fixedScope', 'role'));
     }
 
     private function participantInput(array $post): array
@@ -143,28 +186,149 @@ class SekretarisController extends BaseController
 
     private function agenda($id): Musyawarah
     {
-        if (!TerritoryDirectory::isId($id)) {
-            throw new NotFoundHttpException('Agenda musyawarah tidak ditemukan.');
-        }
-        return ScopeAccess::requireRecord(Musyawarah::findOne((string) $id));
+        return MusyawarahService::agenda($id, $this->mudaMudi);
     }
 
-    public function actionView($id){$m=$this->agenda($id);
-        $not=NotulensiMusyawarah::findOne(['musyawarah_id'=>$m->id]);$peserta=PesertaMusyawarah::find()->with('jamaah')->where(['musyawarah_id'=>$m->id])->all();
-        return $this->render('view',['m'=>$m,'not'=>$not,'peserta'=>$peserta,'editable'=>MusyawarahService::canEdit($m->tingkat_wilayah,$m->status_musyawarah,MusyawarahService::levels())]);
+    public function actionView($id)
+    {
+        $m = $this->agenda($id);
+        $not = NotulensiMusyawarah::findOne(['musyawarah_id' => $m->id]);
+        $peserta = PesertaMusyawarah::find()->with('jamaah')->where(['musyawarah_id' => $m->id])->all();
+        $canManage = MusyawarahService::canManage($this->mudaMudi);
+        return $this->render('view', [
+            'm' => $m, 'not' => $not, 'peserta' => $peserta, 'params' => $this->params,
+            'mudaMudi' => $this->mudaMudi, 'canManage' => $canManage,
+            'editable' => $canManage && MusyawarahService::canEdit(
+                $m->tingkat_wilayah, $m->status_musyawarah, MusyawarahService::levels($this->mudaMudi)
+            ),
+        ]);
     }
-    public function actionNotulensi($id){$this->onlyPost();try{MusyawarahService::saveDraft($id,Yii::$app->request->post('pembahasan'),Yii::$app->request->post('keputusan'),Yii::$app->request->post('rencana_tindak_lanjut'));return $this->ok('Draf notulensi tersimpan.',['sekretaris/view','id'=>$id]);}catch(\Throwable $e){return $this->handle($e,['sekretaris/view','id'=>$id]);}}
-    public function actionApprove($id){$this->onlyPost();try{MusyawarahService::approveAndQueue($id);return $this->ok('Notulensi disahkan. Pesan masuk antrean WhatsApp.',['sekretaris/view','id'=>$id]);}catch(\Throwable $e){return $this->handle($e,['sekretaris/view','id'=>$id]);}}
-    public function actionAttendance($id,$participantId){$this->onlyPost();$m=ScopeAccess::requireRecord(Musyawarah::findOne($id));$p=PesertaMusyawarah::findOne(['id'=>$participantId,'musyawarah_id'=>$m->id]);if(!$p)throw new \yii\web\NotFoundHttpException();
-        $status=Yii::$app->request->post('status');if(!in_array($status,['HADIR','IZIN','ALPA'],true))throw new \yii\web\BadRequestHttpException('Status tidak sesuai.');
-        $p->status_kehadiran=$status;$p->waktu_presensi=$status==='HADIR'?date('Y-m-d H:i:s'):null;
-        if(!$p->save())Yii::$app->session->setFlash('danger',json_encode($p->errors));return $this->redirect(['sekretaris/view','id'=>$id]);
-    }
-    public function actionInvite($id){$this->onlyPost();$m=ScopeAccess::requireRecord(Musyawarah::findOne($id));
-        foreach(PesertaMusyawarah::find()->with('jamaah')->where(['musyawarah_id'=>$m->id])->each() as $p){
-            if($p->jamaah && $p->jamaah->no_telepon)WaGatewayService::enqueue($p->jamaah_id,'WA_REMINDER',$p->jamaah->no_telepon,
-                "*UNDANGAN MUSYAWARAH*\n{$m->judul_musyawarah}\n{$m->waktu_mulai}\nTempat: {$m->lokasi_tempat}",'invite-'.$m->id.'-j-'.$p->jamaah_id);
+
+    public function actionNotulensi($id)
+    {
+        $this->onlyPost();
+        $agenda = $this->agenda($id);
+        $request = Yii::$app->request;
+        $route = ['sekretaris/view', 'id' => $agenda->id] + $this->params;
+        try {
+            MusyawarahService::saveDraft($agenda->id, $request->post('pembahasan'), $request->post('keputusan'),
+                $request->post('rencana_tindak_lanjut'), $this->mudaMudi);
+            return $this->ok('Draf notulensi tersimpan.', $route);
+        } catch (UserException $exception) {
+            if ($exception instanceof HttpException) {
+                throw $exception;
+            }
+            return $this->handle($exception, $route);
         }
-        return $this->ok('Undangan diantrekan untuk pengiriman.',['sekretaris/view','id'=>$id]);
+    }
+
+    public function actionApprove($id)
+    {
+        $this->onlyPost();
+        $agenda = $this->agenda($id);
+        $route = ['sekretaris/view', 'id' => $agenda->id] + $this->params;
+        try {
+            MusyawarahService::approveAndQueue($agenda->id, $this->mudaMudi);
+            return $this->ok('Notulensi disahkan. Pesan masuk antrean WhatsApp.', $route);
+        } catch (UserException $exception) {
+            if ($exception instanceof HttpException) {
+                throw $exception;
+            }
+            return $this->handle($exception, $route);
+        }
+    }
+
+    public function actionAttendance($id, $participantId)
+    {
+        $this->onlyPost();
+        if ($this->mudaMudi) {
+            throw new NotFoundHttpException('Gunakan halaman Presensi Musyawarah Muda-Mudi.');
+        }
+        $agenda = $this->agenda($id);
+        $participant = PesertaMusyawarah::findOne(['id' => $participantId, 'musyawarah_id' => $agenda->id]);
+        if (!$participant) {
+            throw new NotFoundHttpException('Peserta tidak ditemukan.');
+        }
+        $status = Yii::$app->request->post('status');
+        if (!in_array($status, ['HADIR', 'IZIN', 'ALPA'], true)) {
+            throw new BadRequestHttpException('Status tidak sesuai.');
+        }
+        $participant->status_kehadiran = $status;
+        $participant->waktu_presensi = $status === 'HADIR' ? date('Y-m-d H:i:s') : null;
+        if (!$participant->save()) {
+            Yii::$app->session->setFlash('danger', implode(' ', $participant->getFirstErrors()));
+        }
+        return $this->redirect(['sekretaris/view', 'id' => $agenda->id]);
+    }
+
+    private function requireMudaMudi(): void
+    {
+        if (!$this->mudaMudi) {
+            throw new NotFoundHttpException('Presensi Musyawarah Muda-Mudi tidak ditemukan.');
+        }
+    }
+
+    public function actionScan($id)
+    {
+        $this->requireMudaMudi();
+        $agenda = $this->agenda($id);
+        $records = PesertaMusyawarah::find()->with('jamaah')->where(['musyawarah_id' => $agenda->id])
+            ->andWhere(['in', 'status_kehadiran', ['HADIR', 'IZIN', 'SAKIT', 'ALPA']])
+            ->orderBy(['waktu_presensi' => SORT_DESC, 'id' => SORT_DESC])->limit(100)->all();
+        return $this->render('scan', ['agenda' => $agenda, 'records' => $records, 'params' => $this->params]);
+    }
+
+    public function actionAttendanceOptions($id)
+    {
+        $this->requireMudaMudi();
+        $agenda = $this->agenda($id);
+        if ($agenda->status_musyawarah === 'CANCELLED') {
+            throw new BadRequestHttpException('Agenda dibatalkan.');
+        }
+        return $this->asJson(JamaahOptions::page(MusyawarahService::attendanceOptions($agenda)));
+    }
+
+    public function actionMark($id)
+    {
+        $this->requireMudaMudi();
+        $this->onlyPost();
+        $request = Yii::$app->request;
+        $route = ['sekretaris/scan', 'id' => $id] + $this->params;
+        try {
+            $jamaahId = $request->post('jamaah_id');
+            $status = $request->post('status', 'HADIR');
+            $result = $jamaahId === null
+                ? MusyawarahService::recordQr($id, $request->post('qr_token'), $status)
+                : MusyawarahService::recordAttendance($id, $jamaahId, $status);
+        } catch (UserException $exception) {
+            if ($exception instanceof HttpException) {
+                throw $exception;
+            }
+            return $this->handle($exception, $route);
+        }
+        return $this->ok($result['status'] === 'created' ? 'Presensi tersimpan.' : 'Presensi sudah tercatat.', $route);
+    }
+
+    public function actionSync()
+    {
+        $this->requireMudaMudi();
+        $this->onlyPost();
+        return $this->asJson(['results' => PresensiSyncService::batch(
+            (array) Yii::$app->request->getBodyParam('events', []), [MusyawarahService::class, 'recordQr']
+        )]);
+    }
+
+    public function actionInvite($id)
+    {
+        $this->onlyPost();
+        $m = $this->agenda($id);
+        foreach (PesertaMusyawarah::find()->with('jamaah')->where(['musyawarah_id' => $m->id])->each() as $p) {
+            if ($p->jamaah && $p->jamaah->no_telepon) {
+                WaGatewayService::enqueue($p->jamaah_id, 'WA_REMINDER', $p->jamaah->no_telepon,
+                    "*UNDANGAN MUSYAWARAH*\n{$m->judul_musyawarah}\n{$m->waktu_mulai}\nTempat: {$m->lokasi_tempat}",
+                    'invite-' . $m->id . '-j-' . $p->jamaah_id);
+            }
+        }
+        return $this->ok('Undangan diantrekan untuk pengiriman.', ['sekretaris/view', 'id' => $id] + $this->params);
     }
 }

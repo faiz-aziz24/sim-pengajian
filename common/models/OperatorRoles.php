@@ -6,7 +6,16 @@ use Yii;
 /** Model for `operator_roles`. Generated from the v14 schema, not editable by Gii. */
 class OperatorRoles extends BaseModel
 {
-    public const ROLE_TYPES = ['SEKRETARIS', 'KURIKULUM', 'PRESENSI', 'KEUANGAN', 'PERNIKAHAN_TAARUF', 'KEMATIAN_SOSIAL', 'KYAI', 'SUPERADMIN'];
+    public const MUBALIGH_TYPES = ['MUBALIGH_SETEMPAT', 'MUBALIGH_TUGASAN'];
+    public const ATTENDANCE_ROLES = ['PENEROBOS', 'KETUA_MUDA_MUDI'];
+    public const AGENDA_ROLES = [...self::ATTENDANCE_ROLES, 'SEKRETARIS_MUDA_MUDI'];
+    public const ROLE_TYPES = ['SEKRETARIS', 'PPG', ...self::AGENDA_ROLES, 'BENDAHARA', 'BENDAHARA_MUDA_MUDI', 'PNKB', 'KEMATIAN_SOSIAL',
+        'KYAI', ...self::MUBALIGH_TYPES, 'SUPERADMIN'];
+
+    public static function typeLabel(string $type): string
+    {
+        return in_array($type, ['PNKB', 'PPG'], true) ? $type : str_replace('Muda Mudi', 'Muda-Mudi', ucwords(strtolower(str_replace('_', ' ', $type))));
+    }
 
     public static function tableName() { return 'operator_roles'; }
     public function rules() { return [

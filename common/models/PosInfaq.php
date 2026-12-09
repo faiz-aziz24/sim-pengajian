@@ -74,7 +74,8 @@ class PosInfaq extends BaseModel
         // Receipt and expense writers use the same row lock before committing finance records.
         if ($levelChanged || $areaChanged) {
             $condition = ['pos_infaq_id' => $current->id];
-            if (TransaksiInfaqJamaah::find()->where($condition)->exists() || PengeluaranInfaq::find()->where($condition)->exists()) {
+            if (TransaksiInfaqJamaah::find()->where($condition)->exists() || PengeluaranInfaq::find()->where($condition)->exists()
+                || (new \yii\db\Query())->from('program_infaq')->where(['or', $condition, ['pos_pembulatan_id' => $current->id]])->exists()) {
                 $this->addError($levelChanged ? 'tingkat_penerima' : 'daerah_id',
                     'Daerah dan tingkat penerima akhir dikunci setelah pos digunakan untuk transaksi.');
                 return false;

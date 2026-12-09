@@ -17,7 +17,7 @@ class PpgLaporanController extends BaseController
     {
         $role = PpgAksesKelas::role();
         if (!$role) {
-            throw new ForbiddenHttpException('Monitoring wilayah tersedia untuk operator Kurikulum sesuai cakupannya.');
+            throw new ForbiddenHttpException('Monitoring wilayah tersedia untuk operator PPG sesuai cakupannya.');
         }
         $periods = PpgPeriode::find()->orderBy(['is_active' => SORT_DESC, 'tahun_ajaran' => SORT_DESC, 'semester' => SORT_DESC])->indexBy('id')->all();
         $requestedPeriod = Yii::$app->request->get('periode');

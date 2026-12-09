@@ -17,7 +17,7 @@ return [
             'charset'=>'utf8mb4',
             'enableSchemaCache'=>true, 'schemaCacheDuration'=>600,
         ],
-        'cache'=>['class'=>\yii\caching\FileCache::class, 'keyPrefix'=>'sim-pengajian-schema-20261204-materi-jadwal'],
+        'cache'=>['class'=>\yii\caching\FileCache::class, 'keyPrefix'=>'sim-pengajian-schema-20261209-musyawarah-muda-mudi'],
         'formatter'=>['class'=>\yii\i18n\Formatter::class,'locale'=>'id-ID','defaultTimeZone'=>'Asia/Jakarta'],
         'log'=>['traceLevel'=>0,'targets'=>[['class'=>\yii\log\FileTarget::class,'levels'=>['error','warning'], 'logVars'=>[]]]],
     ],

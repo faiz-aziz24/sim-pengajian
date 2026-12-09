@@ -5,6 +5,7 @@ use common\models\PengeluaranInfaq;
 use common\services\InfaqRoutingService;
 use yii\helpers\{Html, Json};
 
+$kas = $cash === 'MUDA_MUDI' ? $cash : null;
 $title = $expense ? 'Edit Pengeluaran Kas' : 'Tambah Pengeluaran Kas';
 if (!$modal) {
     $this->title = $title;
@@ -23,7 +24,7 @@ foreach (PengeluaranInfaq::CATEGORIES as $category) {
 $availablePositions = $positions[$selectedLevel] ?? [];
 ?>
 <div <?= $modal ? '' : 'class="card admin-form"' ?>>
-    <?= Html::beginForm(['keuangan/pengeluaran-form', 'id' => $expense?->id], 'post', [
+    <?= Html::beginForm(['keuangan/pengeluaran-form', 'id' => $expense?->id, 'kas' => $kas], 'post', [
         'enctype' => 'multipart/form-data', 'data-expense-form' => true,
         'data-title' => $title, 'data-positions' => Json::encode($positions),
     ]) ?>
@@ -93,7 +94,7 @@ $availablePositions = $positions[$selectedLevel] ?? [];
                 <div class="form-hint">
                     PDF, JPG, atau PNG, maksimal 5 MB.
                     <?php if ($expense?->bukti_nota_path): ?>
-                        <?= Html::a('Lihat nota saat ini', ['keuangan/nota', 'id' => $expense->id]) ?>. Unggah berkas untuk mengganti nota.
+                        <?= Html::a('Lihat nota saat ini', ['keuangan/nota', 'id' => $expense->id, 'kas' => $kas]) ?>. Unggah berkas untuk mengganti nota.
                     <?php endif ?>
                 </div>
             </div>
@@ -104,7 +105,7 @@ $availablePositions = $positions[$selectedLevel] ?? [];
         <?php if ($modal): ?>
             <?= Html::button('Batal', ['class' => 'btn btn-outline-secondary', 'data-expense-close' => true]) ?>
         <?php else: ?>
-            <?= Html::a('Kembali ke Daftar', ['keuangan/pengeluaran'], ['class' => 'btn btn-outline-secondary']) ?>
+            <?= Html::a('Kembali ke Daftar', ['keuangan/pengeluaran', 'kas' => $kas], ['class' => 'btn btn-outline-secondary']) ?>
         <?php endif ?>
     </div>
     <?= Html::endForm() ?>

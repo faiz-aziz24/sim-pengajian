@@ -52,6 +52,10 @@ final class KeluargaService
                 || $current->hubungan_keluarga !== $member->getOldAttribute('hubungan_keluarga')) {
                 throw new UserException('Keanggotaan baru saja diperbarui. Muat ulang formulir Jamaah.');
             }
+            if ($requiredGroup !== null && $member->getDirtyAttributes(['username', 'password_hash'])
+                && !self::canCreateGroupLogin($current)) {
+                throw new UserException('Akun login jamaah ini hanya dapat dikelola oleh Superadmin.');
+            }
         }
         if ($requiredGroup !== null && $targetId !== null && !Jamaah::findBySql(
             'SELECT id FROM {{jamaah}} WHERE keluarga_id = :keluarga AND kelompok_id = :kelompok LIMIT 1 LOCK IN SHARE MODE',
@@ -80,6 +84,14 @@ final class KeluargaService
         if ($isHead && $family && (string) $family->kepala_keluarga_id !== (string) $member->id) {
             self::setHead($family, $member->id);
         }
+    }
+
+    public static function canCreateGroupLogin(Jamaah $member): bool
+    {
+        return !$member->password_hash && ($member->isNewRecord || !$member->getRoles()->andWhere(['or',
+            ['role_type' => ['KYAI', 'SUPERADMIN']], ['<>', 'scope_level', 'KELOMPOK'],
+            ['kelompok_id' => null], ['<>', 'kelompok_id', $member->kelompok_id],
+        ])->exists());
     }
 
     private static function lockFamily($id): Keluarga

@@ -3,7 +3,7 @@
 use backend\assets\AdminTableAsset;
 use yii\helpers\{Html, Url};
 
-$this->title = 'Kurikulum & Evaluasi PPG';
+$this->title = 'Kurikulum & Evaluasi';
 AdminTableAsset::register($this);
 $filtered = in_array($bagian, ['target', 'indikator'], true);
 $target = $bagian === 'target';

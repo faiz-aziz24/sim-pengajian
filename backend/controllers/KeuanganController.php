@@ -4,7 +4,7 @@ namespace backend\controllers;
 
 use backend\models\{JamaahOptions, ServerDataTable};
 use common\models\{Jamaah, PengeluaranInfaq, PenyaluranInfaqBerjenjang, PosInfaq, TransaksiInfaqJamaah};
-use common\services\{InfaqRoutingService, ScopeAccess, TerritoryDirectory};
+use common\services\{InfaqRoutingService, MudaMudiCashTransfer, ScopeAccess, TerritoryDirectory};
 use Yii;
 use yii\base\UserException;
 use yii\db\{ActiveQuery, Expression};
@@ -13,9 +13,11 @@ use yii\web\{ForbiddenHttpException, HttpException, NotFoundHttpException, Respo
 class KeuanganController extends BaseController
 {
     private const TABLES = [
+        'alokasi' => ['diserahkan' => 'Diserahkan', 'diterima' => 'Diterima', 'wilayah' => 'Wilayah kas',
+            'pos' => 'Pos Infaq', 'nominal' => 'Nominal (Rp)', 'catatan' => 'Catatan', 'status' => 'Status'],
         'sodaqoh' => ['tanggal' => 'Waktu', 'jamaah' => 'Jamaah', 'pos' => 'Pos Infaq', 'nominal' => 'Nominal (Rp)',
             'periode' => 'Periode', 'keterangan' => 'Keterangan', 'status' => 'Status penyaluran'],
-        'penyaluran' => ['waktu' => 'Waktu penerimaan', 'jamaah' => 'Jamaah', 'pos' => 'Pos Infaq',
+        'penyaluran' => ['waktu' => 'Waktu penerimaan', 'jamaah' => 'Sumber', 'pos' => 'Pos Infaq',
             'asal' => 'Asal', 'tujuan' => 'Tujuan', 'nominal' => 'Nominal (Rp)', 'status' => 'Status'],
         'pengeluaran' => ['tanggal' => 'Tanggal', 'judul' => 'Judul', 'pos' => 'Pos Infaq', 'tingkat' => 'Tingkat kas',
             'wilayah' => 'Wilayah kas', 'nominal' => 'Nominal (Rp)', 'kategori' => 'Kategori', 'nota' => 'Bukti nota'],
@@ -26,18 +28,25 @@ class KeuanganController extends BaseController
         if (!parent::beforeAction($action)) {
             return false;
         }
-        ScopeAccess::requireRole('KEUANGAN');
+        $cash = match ($action->id) {
+            'sodaqoh', 'sodaqoh-form', 'sodaqoh-delete', 'jamaah', 'receive', 'alokasi-form' => 'UMUM',
+            'alokasi-terima' => 'MUDA_MUDI',
+            default => $this->cash(),
+        };
+        InfaqRoutingService::cashRole($cash);
         return true;
     }
 
     public function actionIndex()
     {
-        return $this->redirect(['keuangan/sodaqoh']);
+        return $this->cash() === 'MUDA_MUDI'
+            ? $this->redirect(['program-infaq/pengajian', 'kas'=>'MUDA_MUDI'])
+            : $this->redirect(['keuangan/sodaqoh']);
     }
 
     public function actionSodaqoh()
     {
-        return $this->renderList('sodaqoh');
+        return $this->renderList('sodaqoh', 'UMUM');
     }
 
     public function actionPengeluaran()
@@ -50,20 +59,56 @@ class KeuanganController extends BaseController
         return $this->renderList('penyaluran');
     }
 
-    private function renderList(string $section): string
+    public function actionAlokasi()
     {
-        $role = ScopeAccess::requireRole('KEUANGAN');
+        return $this->renderList('alokasi');
+    }
+
+    public function actionAlokasiForm()
+    {
+        $role = InfaqRoutingService::cashRole('UMUM');
+        $areas = InfaqRoutingService::expenseAreas($role, null, 'MUDA_MUDI');
+        $data = $this->formData([
+            'tingkat' => array_key_first($areas), 'pos_infaq_id' => null, 'nominal' => null,
+            'catatan' => '', 'referensi' => bin2hex(random_bytes(20)),
+        ]);
+        $error = null;
+        if (Yii::$app->request->isPost) {
+            try {
+                MudaMudiCashTransfer::send($data);
+                return $this->ok('Dana diserahkan ke kas Muda-Mudi dan menunggu konfirmasi.', ['keuangan/alokasi']);
+            } catch (UserException $exception) {
+                $error = $this->financeError($exception);
+            }
+        }
+        $positions = $this->expensePositionOptions($areas, null);
+        return $this->render('alokasi-form', compact('areas', 'positions', 'data', 'error'));
+    }
+
+    public function actionAlokasiTerima($id)
+    {
+        $this->onlyPost();
+        MudaMudiCashTransfer::accept($id);
+        return $this->ok('Dana diterima di kas Muda-Mudi.', ['keuangan/alokasi', 'kas'=>'MUDA_MUDI']);
+    }
+
+    private function renderList(string $section, ?string $cash = null): string
+    {
+        $cash ??= $this->cash();
+        $role = InfaqRoutingService::cashRole($cash);
         return $this->render('index', [
-            'section' => $section, 'columns' => self::TABLES[$section],
+            'section' => $section, 'columns' => self::TABLES[$section], 'cash' => $cash,
             'canRecord' => InfaqRoutingService::canRecord($role),
         ]);
     }
 
     public function actionData($section)
     {
-        $role = ScopeAccess::requireRole('KEUANGAN');
+        $cash = $this->cash();
+        $role = InfaqRoutingService::cashRole($section === 'sodaqoh' ? 'UMUM' : $cash);
         if ($section === 'sodaqoh') {
-            $query = ScopeAccess::filter(TransaksiInfaqJamaah::find(), 'transaksi_infaq_jamaah');
+            $cash = 'UMUM';
+            $query = ScopeAccess::filter(TransaksiInfaqJamaah::find(), 'transaksi_infaq_jamaah')->andWhere(['sumber' => 'SODAQOH', 'jenis_kas' => 'UMUM'])->asArray();
             $query->leftJoin(['j' => 'jamaah'], 'j.id = transaksi_infaq_jamaah.jamaah_id')
                 ->leftJoin(['p' => 'pos_infaq'], 'p.id = transaksi_infaq_jamaah.pos_infaq_id');
             $route = 'FROM {{penyaluran_infaq_berjenjang}} r WHERE r.transaksi_infaq_id = transaksi_infaq_jamaah.id';
@@ -77,17 +122,29 @@ class KeuanganController extends BaseController
                     ELSE 'Di kas Kelompok' END"),
             ];
         } elseif ($section === 'penyaluran') {
-            $query = ScopeAccess::filter(PenyaluranInfaqBerjenjang::find(), 'penyaluran_infaq_berjenjang');
+            $query = ScopeAccess::filter(PenyaluranInfaqBerjenjang::find(), 'penyaluran_infaq_berjenjang')->asArray();
             $query->leftJoin(['t' => 'transaksi_infaq_jamaah'], 't.id = penyaluran_infaq_berjenjang.transaksi_infaq_id')
+                ->andWhere(['t.jenis_kas' => $cash])
                 ->leftJoin(['j' => 'jamaah'], 'j.id = t.jamaah_id')
+                ->leftJoin(['k' => 'kelompok'], 'k.id = t.asal_kelompok_id')
+                ->leftJoin(['s' => 'desa'], 's.id = t.asal_desa_id')
+                ->leftJoin(['d' => 'daerah'], 'd.id = t.asal_daerah_id')
+                ->leftJoin(['bp' => 'bayar_program_infaq'], 'bp.id = t.pembayaran_program_id')
+                ->leftJoin(['ti' => 'tagihan_infaq'], 'ti.id = bp.tagihan_id')
+                ->leftJoin(['g' => 'program_infaq_kelompok'], 'g.id = ti.program_kelompok_id')
+                ->leftJoin(['pr' => 'program_infaq'], 'pr.id = g.program_id')
+                ->leftJoin(['ip' => 'infaq_pengajian'], 'ip.transaksi_id = t.id')
+                ->leftJoin(['jp' => 'jadwal_pengajian'], 'jp.id = ip.jadwal_id')
                 ->leftJoin(['p' => 'pos_infaq'], 'p.id = t.pos_infaq_id');
             $select = [
-                'id' => 'penyaluran_infaq_berjenjang.id', 'waktu' => 't.tanggal_transaksi', 'jamaah' => 'j.nama_lengkap',
+                'id' => 'penyaluran_infaq_berjenjang.id', 'waktu' => 't.tanggal_transaksi',
+                'jamaah' => new Expression("CASE WHEN t.sumber = 'SODAQOH' THEN j.nama_lengkap
+                    ELSE CONCAT_WS(' · ', COALESCE(pr.nama, jp.judul_kegiatan, t.sumber), COALESCE(k.nama_kelompok, s.nama_desa, d.nama_daerah)) END"),
                 'pos' => 'p.nama_pos', 'asal' => 'penyaluran_infaq_berjenjang.tingkat_asal', 'tujuan' => 'penyaluran_infaq_berjenjang.tingkat_tujuan',
                 'nominal' => 'penyaluran_infaq_berjenjang.nominal', 'status' => 'penyaluran_infaq_berjenjang.status_penyaluran',
             ];
         } elseif ($section === 'pengeluaran') {
-            $query = $this->expenses()->leftJoin(['p' => 'pos_infaq'], 'p.id = pengeluaran_infaq.pos_infaq_id')
+            $query = $this->expenses()->asArray()->leftJoin(['p' => 'pos_infaq'], 'p.id = pengeluaran_infaq.pos_infaq_id')
                 ->leftJoin(['k' => 'kelompok'], 'k.id = pengeluaran_infaq.kelompok_id')
                 ->leftJoin(['d' => 'desa'], 'd.id = pengeluaran_infaq.desa_id')
                 ->leftJoin(['a' => 'daerah'], 'a.id = pengeluaran_infaq.daerah_id');
@@ -101,13 +158,25 @@ class KeuanganController extends BaseController
                 'nominal' => 'pengeluaran_infaq.nominal', 'kategori' => 'pengeluaran_infaq.kategori_pengeluaran',
                 'nota' => new Expression("CASE WHEN pengeluaran_infaq.bukti_nota_path <> '' THEN 'Tersedia' ELSE '—' END"),
             ];
+        } elseif ($section === 'alokasi') {
+            $query = MudaMudiCashTransfer::visible($role)
+                ->innerJoin(['p' => 'pos_infaq'], 'p.id = a.pos_infaq_id')
+                ->leftJoin(['k' => 'kelompok'], 'k.id = a.kelompok_id')
+                ->leftJoin(['d' => 'desa'], 'd.id = a.desa_id')
+                ->innerJoin(['r' => 'daerah'], 'r.id = a.daerah_id');
+            $select = [
+                'id' => 'a.id', 'diserahkan' => 'a.diserahkan_at', 'diterima' => 'a.diterima_at',
+                'wilayah' => new Expression("CONCAT(a.tingkat, ' · ', COALESCE(k.nama_kelompok,d.nama_desa,r.nama_daerah))"),
+                'pos' => 'p.nama_pos', 'nominal' => 'a.nominal', 'catatan' => 'a.catatan',
+                'status' => new Expression("CASE WHEN a.diterima_at IS NULL THEN 'Menunggu konfirmasi' ELSE 'Diterima' END"),
+            ];
         } else {
             throw new NotFoundHttpException('Daftar keuangan tidak ditemukan.');
         }
 
-        $page = ServerDataTable::page($query->asArray(), $select);
+        $page = ServerDataTable::page($query, $select);
         foreach ($page['data'] as &$row) {
-            $row['actions'] = $this->renderPartial('_actions', compact('section', 'row', 'role'));
+            $row['actions'] = $this->renderPartial('_actions', compact('section', 'row', 'role', 'cash'));
         }
         unset($row);
         return $this->asJson($page);
@@ -174,11 +243,13 @@ class KeuanganController extends BaseController
     public function actionHandover($id)
     {
         $this->onlyPost();
+        $cash = $this->cash();
+        $route = ['keuangan/penyaluran', 'kas'=>$cash === 'MUDA_MUDI' ? $cash : null];
         try {
-            InfaqRoutingService::handover($id, Yii::$app->request->post('action_type') === 'receive');
-            return $this->ok('Status penyaluran diperbarui.', ['keuangan/penyaluran']);
+            InfaqRoutingService::handover($id, Yii::$app->request->post('action_type') === 'receive', $cash);
+            return $this->ok('Status penyaluran diperbarui.', $route);
         } catch (UserException $exception) {
-            return $this->financeError($exception, ['keuangan/penyaluran']);
+            return $this->financeError($exception, $route);
         }
     }
 
@@ -188,9 +259,10 @@ class KeuanganController extends BaseController
         if ($modal) {
             Yii::$app->response->headers->set('Cache-Control', 'no-store');
         }
-        $role = ScopeAccess::requireRole('KEUANGAN');
+        $cash = $this->cash();
+        $role = InfaqRoutingService::cashRole($cash);
         $expense = $id === null ? null : $this->findExpense($id);
-        $areas = InfaqRoutingService::expenseAreas($role, $expense);
+        $areas = InfaqRoutingService::expenseAreas($role, $expense, $cash);
         $data = $this->formData([
             'pos_infaq_id' => $expense?->pos_infaq_id, 'tingkat_wilayah' => $expense?->tingkat_wilayah ?? array_key_first($areas),
             'kategori_pengeluaran' => $expense?->kategori_pengeluaran, 'judul_pengeluaran' => $expense?->judul_pengeluaran,
@@ -203,9 +275,9 @@ class KeuanganController extends BaseController
             try {
                 $nota = $this->uploadNota();
                 if ($expense) {
-                    InfaqRoutingService::updateExpense($expense->id, $data, $nota);
+                    InfaqRoutingService::updateExpense($expense->id, $data, $nota, $cash);
                 } else {
-                    InfaqRoutingService::expense($data, $nota);
+                    InfaqRoutingService::expense($data, $nota, $cash);
                 }
             } catch (\Throwable $exception) {
                 if ($nota !== null) {
@@ -218,7 +290,7 @@ class KeuanganController extends BaseController
             }
             if ($error === null) {
                 $message = 'Pengeluaran kas disimpan.';
-                return $modal ? $this->asJson(['message' => $message]) : $this->ok($message, ['keuangan/pengeluaran']);
+                return $modal ? $this->asJson(['message' => $message]) : $this->ok($message, ['keuangan/pengeluaran', 'kas'=>$cash === 'MUDA_MUDI' ? $cash : null]);
             }
             if ($modal) {
                 Yii::$app->response->setStatusCode(422);
@@ -226,7 +298,7 @@ class KeuanganController extends BaseController
             }
         }
         $positions = $this->expensePositionOptions($areas, $expense);
-        $params = compact('expense', 'data', 'areas', 'positions', 'error', 'modal');
+        $params = compact('expense', 'data', 'areas', 'positions', 'error', 'modal', 'cash');
         return $modal ? $this->renderPartial('pengeluaran-form', $params) : $this->render('pengeluaran-form', $params);
     }
 
@@ -239,11 +311,13 @@ class KeuanganController extends BaseController
     public function actionPengeluaranDelete($id)
     {
         $this->onlyPost();
+        $cash = $this->cash();
+        $route = ['keuangan/pengeluaran', 'kas'=>$cash === 'MUDA_MUDI' ? $cash : null];
         try {
-            InfaqRoutingService::deleteExpense($id);
-            return $this->ok('Pengeluaran kas dihapus dan saldo diperbarui.', ['keuangan/pengeluaran']);
+            InfaqRoutingService::deleteExpense($id, $cash);
+            return $this->ok('Pengeluaran kas dihapus dan saldo diperbarui.', $route);
         } catch (UserException $exception) {
-            return $this->financeError($exception, ['keuangan/pengeluaran']);
+            return $this->financeError($exception, $route);
         }
     }
 
@@ -258,19 +332,27 @@ class KeuanganController extends BaseController
 
     private function requireReceiptOperator(): void
     {
-        if (!InfaqRoutingService::canRecord(ScopeAccess::requireRole('KEUANGAN'))) {
+        if (!InfaqRoutingService::canRecord(ScopeAccess::requireRole('BENDAHARA'))) {
             throw new ForbiddenHttpException('Penerimaan sodaqoh dicatat oleh operator Kelompok.');
         }
     }
 
     private function findReceipt($id): ?TransaksiInfaqJamaah
     {
-        return TerritoryDirectory::isId($id) ? TransaksiInfaqJamaah::findOne($id) : null;
+        return TerritoryDirectory::isId($id) ? TransaksiInfaqJamaah::findOne(['id' => $id, 'sumber' => 'SODAQOH']) : null;
     }
 
-    private function expenses(): \yii\db\ActiveQuery
+    private function expenses(): ActiveQuery
     {
-        return PengeluaranInfaq::find()->where(InfaqRoutingService::expenseAccess(ScopeAccess::requireRole('KEUANGAN')));
+        $cash = $this->cash();
+        $role = InfaqRoutingService::cashRole($cash);
+        return PengeluaranInfaq::find()->where(InfaqRoutingService::expenseAccess($role))
+            ->andWhere(['pengeluaran_infaq.jenis_kas' => $cash]);
+    }
+
+    private function cash()
+    {
+        return Yii::$app->request->get('kas', 'UMUM');
     }
 
     private function findExpense($id): PengeluaranInfaq

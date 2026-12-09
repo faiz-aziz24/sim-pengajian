@@ -88,7 +88,9 @@ class ScopeAccess
         $j=(new Query())->select('id')->from('jamaah')->where(['kelompok_id'=>$ids]);
         $jad=(new Query())->select('id')->from('jadwal_pengajian')->where(['lokasi_masjid_id'=>$ids]);
         $mus=(new Query())->select('id')->from('musyawarah')->where(['kelompok_id'=>$ids]);
-        $tj=(new Query())->select('id')->from('transaksi_infaq_jamaah')->where(['jamaah_id'=>$j]);
+        $cashField=TerritoryDirectory::FIELDS[$role->scope_level];
+        $receiptScope=['or', ['sumber'=>'SODAQOH','jamaah_id'=>$j], ['asal_'.$cashField=>$role->$cashField]];
+        $tj=(new Query())->select('id')->from('transaksi_infaq_jamaah')->where($receiptScope);
         $reg=(new Query())->select('id')->from('desa')->where(['id'=>(new Query())->select('desa_id')->from('kelompok')->where(['id'=>$ids])]);
         $da=(new Query())->select('daerah_id')->from('desa')->where(['id'=>$reg]);
         $territory=['or',['kelompok_id'=>$ids],['desa_id'=>$reg],['daerah_id'=>$da]];
@@ -100,7 +102,8 @@ class ScopeAccess
             case 'keluarga':$cond=['id'=>(new Query())->select('keluarga_id')->from('jamaah')->where(['kelompok_id'=>$ids])];break;
             case 'jamaah':$cond=['kelompok_id'=>$ids];break;
             case 'operator_roles':$cond=['jamaah_id'=>$j];break;
-            case 'penceramah':case 'histori_mutasi_jamaah':case 'kriteria_taaruf':case 'notification_log':case 'capaian_materi_individu':case 'transaksi_infaq_jamaah':$cond=['jamaah_id'=>$j];break;
+            case 'penceramah':case 'histori_mutasi_jamaah':case 'kriteria_taaruf':case 'notification_log':case 'capaian_materi_individu':$cond=['jamaah_id'=>$j];break;
+            case 'transaksi_infaq_jamaah':$cond=$receiptScope;break;
             case 'musyawarah':case 'pos_infaq':case 'pengeluaran_infaq':$cond=$territory;break;
             case 'peserta_musyawarah':case 'notulensi_musyawarah':$cond=['musyawarah_id'=>$mus];break;
             case 'penyaluran_infaq_berjenjang':$cond=['transaksi_infaq_id'=>$tj];break;

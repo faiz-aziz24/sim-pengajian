@@ -18,10 +18,10 @@ class FotoJamaahController extends Controller
 
         if ((string) Yii::$app->user->id !== (string) $photo->jamaah_id) {
             try {
-                $role = ScopeAccess::requireRole('PERNIKAHAN_TAARUF');
+                $role = ScopeAccess::requireRole('PNKB');
                 if ($role->role_type !== 'SUPERADMIN' || $role->scope_level !== 'GLOBAL') {
                     $jamaah = ScopeAccess::requireRecord($photo->jamaah);
-                    if ($role->role_type !== 'PERNIKAHAN_TAARUF' || $photo->nama_berkas !== $jamaah->foto_profil
+                    if ($role->role_type !== 'PNKB' || $photo->nama_berkas !== $jamaah->foto_profil
                         || !TaarufService::eligible($jamaah)) {
                         throw new NotFoundHttpException('Foto tidak ditemukan.');
                     }

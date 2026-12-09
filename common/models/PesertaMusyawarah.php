@@ -8,8 +8,9 @@ class PesertaMusyawarah extends BaseModel
     public function rules() { return [
             [['musyawarah_id', 'jamaah_id'], 'required'],
             [['musyawarah_id', 'jamaah_id'], 'integer'],
+            [['offline_event_id'], 'string', 'max' => 64],
             [['keterangan'], 'string', 'max' => 255],
-            [['status_kehadiran'], 'in', 'range' => ['UNDANGAN','HADIR','IZIN','ALPA']],
+            [['status_kehadiran'], 'in', 'range' => ['UNDANGAN','HADIR','IZIN','SAKIT','ALPA']],
             [['waktu_presensi', 'created_at'], 'safe']
     ]; }
     public function attributeLabels() { return ['id' => 'Id', 'musyawarah_id' => 'Musyawarah Id', 'jamaah_id' => 'Jamaah Id', 'status_kehadiran' => 'Status Kehadiran', 'waktu_presensi' => 'Waktu Presensi', 'keterangan' => 'Keterangan', 'created_at' => 'Created At']; }

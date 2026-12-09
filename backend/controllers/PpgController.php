@@ -39,7 +39,7 @@ class PpgController extends BaseController
         if (!parent::beforeAction($action)) {
             return false;
         }
-        ScopeAccess::requireRole('KURIKULUM');
+        ScopeAccess::requireRole('PPG');
         return true;
     }
 
@@ -290,7 +290,7 @@ class PpgController extends BaseController
 
     private function access(): array
     {
-        $role = ScopeAccess::requireRole('KURIKULUM');
+        $role = ScopeAccess::requireRole('PPG');
         return [$role, PpgTargetService::context($role), PpgTargetService::canWrite($role)];
     }
 

@@ -4,6 +4,7 @@ namespace common\models;
 /** Model for `jadwal_pengajian`. Generated from the v14 schema, not editable by Gii. */
 class JadwalPengajian extends BaseModel
 {
+    public const AGENDA_TYPES = ['UMUM'=>'Pengajian Umum', 'GENERUS'=>'Pengajian Generus'];
     public static function tableName() { return 'jadwal_pengajian'; }
     public function rules() { return [
             [['tingkat', 'judul_kegiatan', 'waktu_mulai', 'waktu_selesai', 'lokasi_masjid_id'], 'required'],
@@ -15,6 +16,7 @@ class JadwalPengajian extends BaseModel
             [['ayat_alquran'], 'string', 'max' => 100],
             [['materi_hadis', 'materi_ceramah'], 'string'],
             [['tingkat'], 'in', 'range' => ['DAERAH','DESA','KELOMPOK']],
+            [['jenis_agenda'], 'in', 'range' => array_keys(self::AGENDA_TYPES)],
             [['status_kegiatan'], 'in', 'range' => ['PLANNED','ONGOING','COMPLETED','CANCELLED']],
             [['waktu_mulai', 'waktu_selesai'], 'datetime', 'format' => 'php:Y-m-d H:i:s'],
             [['created_at'], 'safe']

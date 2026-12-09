@@ -1,6 +1,7 @@
 <?php
 
 use backend\assets\TerritoryFormAsset;
+use common\models\OperatorRoles;
 use yii\helpers\{Html, Json, Url};
 
 $this->title = ($model->isNewRecord ? 'Tambah ' : 'Edit ') . 'Peran Operator';
@@ -10,7 +11,9 @@ if (!$model->isNewRecord) {
     $route['id'] = $model->id;
 }
 $roleTypes = array_combine(array_keys($scopesByRole), array_map(
-    static fn ($role) => str_replace('_', ' ', $role), array_keys($scopesByRole)
+    static fn ($role) => in_array($role, [...OperatorRoles::MUBALIGH_TYPES, ...OperatorRoles::AGENDA_ROLES, 'BENDAHARA', 'BENDAHARA_MUDA_MUDI'], true)
+        ? OperatorRoles::typeLabel($role) : str_replace('_', ' ', $role),
+    array_keys($scopesByRole)
 ));
 $scopes = ['DAERAH' => 'Daerah', 'DESA' => 'Desa', 'KELOMPOK' => 'Kelompok', 'GLOBAL' => 'Global'];
 $scopes = array_intersect_key($scopes, array_flip(array_merge(...array_values($scopesByRole))));

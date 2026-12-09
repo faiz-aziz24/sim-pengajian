@@ -22,7 +22,7 @@ class PpgOperasionalController extends BaseController
         }
         $this->role = PpgAksesKelas::role();
         if (!$this->role && !PpgAksesKelas::hasAssignment()) {
-            throw new ForbiddenHttpException('Kelas PPG tersedia bagi pengampu yang ditugaskan dan operator Kurikulum.');
+            throw new ForbiddenHttpException('Kelas PPG tersedia bagi pengampu yang ditugaskan dan operator PPG.');
         }
         return true;
     }
@@ -142,7 +142,7 @@ class PpgOperasionalController extends BaseController
         if (!$global && $this->role?->scope_level === 'KELOMPOK') {
             $groups->where(['id' => $this->role->kelompok_id]);
         } elseif (!$global) {
-            throw new ForbiddenHttpException('Kelas dikelola oleh operator Kurikulum Kelompok atau Superadmin.');
+            throw new ForbiddenHttpException('Kelas dikelola oleh operator PPG Kelompok atau Superadmin.');
         }
         if ($source && !PpgAksesKelas::manages($source->kelompok_id, $this->role)) {
             throw new ForbiddenHttpException('Kelas berada di luar kelompok yang dapat dikelola.');

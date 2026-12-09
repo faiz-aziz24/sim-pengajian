@@ -2,7 +2,7 @@
   const cfg=window.PRESENSI_CFG;if(!cfg)return;
   const video=document.querySelector('#qr-video'),input=document.querySelector('#qr_token'),form=document.querySelector('#presensi-form');
   const state=document.querySelector('#sync-state'),btnSync=document.querySelector('#sync-now');
-  const dbPromise=new Promise((resolve,reject)=>{const req=indexedDB.open('sim-pengajian-offline-v14',1);
+  const dbPromise=new Promise((resolve,reject)=>{const req=indexedDB.open(cfg.queueName || 'sim-pengajian-offline-v14',1);
     req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains('presensi'))db.createObjectStore('presensi',{keyPath:'event_id'});};
     req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
   async function store(event){const db=await dbPromise;return new Promise((resolve,reject)=>{const tx=db.transaction('presensi','readwrite');tx.objectStore('presensi').put(event);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}

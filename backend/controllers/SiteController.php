@@ -4,7 +4,7 @@ use Yii;
 use yii\web\Controller;
 use yii\filters\VerbFilter;
 use common\models\{Jamaah, KriteriaTaaruf};
-use common\services\{FotoJamaahService, PpgAksesKelas, QrCardService, ScopeAccess};
+use common\services\{FotoJamaahService, QrCardService, ScopeAccess};
 use yii\base\UserException;
 use yii\web\{BadRequestHttpException, ForbiddenHttpException, UploadedFile};
 class SiteController extends Controller
@@ -16,19 +16,7 @@ class SiteController extends Controller
         if (Yii::$app->user->isGuest) {
             return $this->redirect(['site/login']);
         }
-        $assigned = ScopeAccess::assignedRoles(true);
-        if (!$assigned) {
-            return $this->redirect([PpgAksesKelas::hasAssignment() ? 'ppg-operasional/index' : 'site/privacy']);
-        }
-        $roles = ScopeAccess::rolesInScope($assigned);
-        if (count($roles) > 1) {
-            return $this->redirect(['dashboard/index']);
-        }
-        $routes = [
-            'SEKRETARIS' => 'sekretaris/index', 'KURIKULUM' => 'kurikulum/index',
-            'PRESENSI' => 'presensi/index', 'KEUANGAN' => 'keuangan/index', 'PERNIKAHAN_TAARUF' => 'taaruf/index',
-        ];
-        return $this->redirect([$routes[$roles[0]->role_type] ?? 'dashboard/index']);
+        return $this->redirect(['dashboard/index']);
     }
     public function actionLogin(){
         if(!Yii::$app->user->isGuest)return $this->redirect(['site/index']);

@@ -34,6 +34,22 @@ $choices = [
                 </div>
             <?php endforeach ?>
         </div>
+        <?php if ($canCreateLogin): ?>
+            <fieldset class="border-top mt-4 pt-3">
+                <legend class="fs-4">Akun Login (opsional)</legend>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <?= Html::label('Username', 'jamaah-username', ['class' => 'form-label']) ?>
+                        <?= Html::textInput('username', $person->username, ['id' => 'jamaah-username', 'class' => 'form-control', 'maxlength' => 50, 'autocomplete' => 'off']) ?>
+                    </div>
+                    <div class="col-md-6">
+                        <?= Html::label('Kata sandi awal', 'jamaah-password', ['class' => 'form-label']) ?>
+                        <?= Html::passwordInput('password', null, ['id' => 'jamaah-password', 'class' => 'form-control', 'autocomplete' => 'new-password']) ?>
+                        <div class="form-hint">Isi username dan kata sandi awal (12–72 byte) untuk membuat akun.</div>
+                    </div>
+                </div>
+            </fieldset>
+        <?php endif ?>
     </div>
     <div class="card-footer d-flex gap-2">
         <?= Html::submitButton('Simpan', ['class' => 'btn btn-primary']) ?>

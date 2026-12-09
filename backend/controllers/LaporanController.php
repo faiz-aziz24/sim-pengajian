@@ -1,10 +1,11 @@
 <?php
 namespace backend\controllers;
 use Yii;
-use common\services\{ScopeAccess,QrCardService};
-use common\models\{PresensiJamaah,Musyawarah,TransaksiInfaqJamaah,Jamaah};
+use common\services\{JadwalPengajianService, PresensiAgendaAccess, PresensiGenerusService, ScopeAccess, QrCardService};
+use common\models\{JadwalPengajian, OperatorRoles, PresensiJamaah,Musyawarah,TransaksiInfaqJamaah,Jamaah};
 use yii\helpers\Html;
 use yii\web\BadRequestHttpException;
+use yii\web\ForbiddenHttpException;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
@@ -16,12 +17,27 @@ class LaporanController extends BaseController
         switch($type){
             case 'presensi':$class=PresensiJamaah::class;$cols=['jadwal_id','jamaah_id','status_kehadiran','waktu_presensi','is_offline_sync'];break;
             case 'musyawarah':$class=Musyawarah::class;$cols=['judul_musyawarah','jenis_musyawarah','waktu_mulai','lokasi_tempat','status_musyawarah'];break;
-            case 'infaq':ScopeAccess::requireRole('KEUANGAN');$class=TransaksiInfaqJamaah::class;$cols=['tanggal_transaksi','jamaah_id','pos_infaq_id','nominal','periode_bulan'];break;
+            case 'infaq':ScopeAccess::requireRole('BENDAHARA');$class=TransaksiInfaqJamaah::class;$cols=['tanggal_transaksi','jamaah_id','pos_infaq_id','nominal','periode_bulan'];break;
             default:throw new BadRequestHttpException('Jenis laporan tidak tersedia.');
         }
-        if($type==='musyawarah')ScopeAccess::requireRole(['SEKRETARIS','KURIKULUM']);
-        elseif($type==='presensi')ScopeAccess::requireRole(['PRESENSI','KURIKULUM']);
-        $q=$class::find();ScopeAccess::filter($q,$class::tableName());
+        if($type==='musyawarah')ScopeAccess::requireRole(['SEKRETARIS','PPG']);
+        elseif($type==='presensi')ScopeAccess::requireRole([...OperatorRoles::ATTENDANCE_ROLES,'PPG']);
+        $q=$class::find();
+        if ($type === 'musyawarah' && ScopeAccess::currentRole()->role_type !== 'SUPERADMIN') {
+            $q->andWhere(['<>', 'jenis_musyawarah', Musyawarah::MUDA_MUDI]);
+        }
+        if ($type === 'infaq') {
+            $q->andWhere(['jenis_kas' => 'UMUM']);
+        }
+        if ($type === 'presensi') {
+            $agendas = ScopeAccess::filter(JadwalPengajian::find(), 'jadwal_pengajian')->select('jadwal_pengajian.id');
+            if (!in_array('PPG', array_column(ScopeAccess::rolesInScope(), 'role_type'), true)) {
+                $agendas->andWhere(['jadwal_pengajian.jenis_agenda'=>array_keys(PresensiAgendaAccess::types(true))]);
+            }
+            $q->andWhere(['jadwal_id'=>$agendas,'jamaah_id'=>ScopeAccess::filter(Jamaah::find(), 'jamaah')->select('jamaah.id')]);
+        } else {
+            ScopeAccess::filter($q,$class::tableName());
+        }
         $start=Yii::$app->request->get('start');$end=Yii::$app->request->get('end');
         $field=['presensi'=>'waktu_presensi','musyawarah'=>'waktu_mulai','infaq'=>'tanggal_transaksi'][$type];
         if($start && $end){
@@ -66,8 +82,14 @@ class LaporanController extends BaseController
     }
     public function actionKartu($id)
     {
-        ScopeAccess::requireRole(['PRESENSI','SEKRETARIS']);
+        $role = ScopeAccess::requireRole([...OperatorRoles::ATTENDANCE_ROLES,'SEKRETARIS']);
         $jamaah=ScopeAccess::requireJamaah($id);
+        if (!array_intersect(['SUPERADMIN','PENEROBOS','SEKRETARIS'], array_column(ScopeAccess::rolesInScope(), 'role_type'))) {
+            $territory = JadwalPengajianService::resolveScope([], $role);
+            if (!PresensiGenerusService::candidates($role->scope_level, $territory)->andWhere(['jamaah.id'=>$jamaah->id])->exists()) {
+                throw new ForbiddenHttpException('Kartu tersedia untuk Generus yang terdaftar pada kelas PPG aktif.');
+            }
+        }
         Yii::$app->response->headers->set('Cache-Control', 'private, no-store');
         return $this->render('kartu', ['j' => $jamaah, 'qr' => QrCardService::imageDataUri($jamaah->id)]);
     }

@@ -7,7 +7,7 @@ use yii\db\{ActiveQuery, Expression};
 
 final class JamaahOptions
 {
-    public static function page(ActiveQuery $query): array
+    public static function page(ActiveQuery $query, ?Expression $label = null): array
     {
         $request = Yii::$app->request;
         $term = $request->get('term');
@@ -19,7 +19,7 @@ final class JamaahOptions
         $page = max(1, min(1000000, (int) $request->get('page', 1)));
         $items = $query->select([
             'id' => 'jamaah.id',
-            'text' => new Expression("CONCAT([[jamaah.nama_lengkap]], ' · ', [[k.nama_kelompok]], ' · ', [[d.nama_desa]])"),
+            'text' => $label ?? new Expression("CONCAT([[jamaah.nama_lengkap]], ' · ', [[k.nama_kelompok]], ' · ', [[d.nama_desa]])"),
         ])->orderBy(['jamaah.nama_lengkap' => SORT_ASC, 'jamaah.id' => SORT_ASC])
             ->offset(($page - 1) * 25)->limit(26)->asArray()->all();
         Yii::$app->response->headers->set('Cache-Control', 'no-store');

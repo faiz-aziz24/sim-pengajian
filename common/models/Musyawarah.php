@@ -4,6 +4,8 @@ namespace common\models;
 /** Model for `musyawarah`. Generated from the v14 schema, not editable by Gii. */
 class Musyawarah extends BaseModel
 {
+    public const MUDA_MUDI = 'MUSYAWARAH_MUDA_MUDI';
+
     public static function tableName() { return 'musyawarah'; }
     public function rules() { return [
             [['tingkat_wilayah', 'jenis_musyawarah', 'judul_musyawarah', 'waktu_mulai', 'waktu_selesai', 'lokasi_tempat', 'created_by_jamaah_id'], 'required'],
@@ -11,7 +13,7 @@ class Musyawarah extends BaseModel
             [['judul_musyawarah', 'lokasi_tempat'], 'string', 'max' => 150],
             [['catatan'], 'string'],
             [['tingkat_wilayah'], 'in', 'range' => ['DAERAH','DESA','KELOMPOK']],
-            [['jenis_musyawarah'], 'in', 'range' => ['RUTIN_BULANAN','RUTIN_PEKANAN','MUSYAWARAH_5_UNSUR','MUSYAWARAH_PPG','INSIDENTAL_PROGRAM']],
+            [['jenis_musyawarah'], 'in', 'range' => ['RUTIN_BULANAN','RUTIN_PEKANAN','MUSYAWARAH_5_UNSUR','MUSYAWARAH_PPG','INSIDENTAL_PROGRAM',self::MUDA_MUDI]],
             [['status_musyawarah'], 'in', 'range' => ['PLANNED','ONGOING','COMPLETED','CANCELLED']],
             [['waktu_mulai', 'waktu_selesai', 'created_at'], 'safe']
     ]; }

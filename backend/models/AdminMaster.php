@@ -2,7 +2,7 @@
 
 namespace backend\models;
 
-use common\models\{Daerah, Desa, Jamaah, Keluarga, Kelompok, OperatorRoles, Penceramah, PosInfaq};
+use common\models\{Daerah, Desa, Jamaah, Keluarga, Kelompok, OperatorRoles, PosInfaq};
 
 final class AdminMaster
 {
@@ -62,15 +62,6 @@ final class AdminMaster
                 'nama_lengkap' => 'Nama lengkap', 'kelompok_id' => 'Kelompok',
                 'username' => 'Username', 'status_jamaah' => 'Status jamaah',
             ],
-        ],
-        'penceramah' => [
-            'class' => Penceramah::class,
-            'label' => 'Penceramah',
-            'fields' => [
-                'jamaah_id' => 'Jamaah', 'spesialisasi_materi' => 'Spesialisasi materi',
-                'is_penceramah_luar' => 'Penceramah luar', 'catatan' => 'Catatan',
-            ],
-            'columns' => ['jamaah_id' => 'Nama penceramah', 'spesialisasi_materi' => 'Spesialisasi materi', 'is_penceramah_luar' => 'Penceramah luar'],
         ],
         'pos' => [
             'class' => PosInfaq::class,

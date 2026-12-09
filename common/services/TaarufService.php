@@ -120,7 +120,7 @@ class TaarufService
 
     private static function directory(?string $gender): Query
     {
-        $role = ScopeAccess::requireRole('PERNIKAHAN_TAARUF');
+        $role = ScopeAccess::requireRole('PNKB');
         if ($gender !== null && !in_array($gender, ['L', 'P'], true)) {
             throw new InvalidArgumentException('Gender tidak valid.');
         }
@@ -176,7 +176,7 @@ class TaarufService
         $materi = CapaianMengajiService::overallPercentageQuery($ids);
         $infaq = (new Query())->select(['t.jamaah_id', 'periods' => 'COUNT(DISTINCT t.periode_bulan)'])
             ->from(['t' => 'transaksi_infaq_jamaah'])->innerJoin(['pos' => 'pos_infaq'], 'pos.id = t.pos_infaq_id')
-            ->where(['t.jamaah_id' => $ids, 'pos.jenis_pos' => 'RUTIN_BULANAN'])
+            ->where(['t.jamaah_id' => $ids, 't.sumber' => 'SODAQOH', 'pos.jenis_pos' => 'RUTIN_BULANAN'])
             ->andWhere(['between', 't.periode_bulan', substr($firstMonth, 0, 7), substr($today, 0, 7)])
             ->groupBy('t.jamaah_id');
         $scores = (new Query())->from(['k' => 'kandidat_taaruf'])

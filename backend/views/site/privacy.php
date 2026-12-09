@@ -26,7 +26,7 @@ $hasPhoto = FotoJamaahService::hasCurrent($account);
     <div class="card-header"><h2 class="card-title">Persetujuan Ta’aruf</h2></div>
     <?= Html::beginForm(['site/taaruf-consent'], 'post') ?>
     <div class="card-body">
-        <p>Jamaah dewasa yang memberi persetujuan dan memenuhi syarat tampil sebagai kandidat. Petugas Ta’aruf yang berwenang dapat melihat foto profil aktif selama Anda terdaftar sebagai kandidat.</p>
+        <p>Jamaah dewasa yang memberi persetujuan dan memenuhi syarat tampil sebagai kandidat. Petugas PNKB yang berwenang dapat melihat foto profil aktif selama Anda terdaftar sebagai kandidat.</p>
         <p>Status persetujuan
             <strong><?= $account->taaruf_consent_at ? 'Disetujui pada ' . Html::encode($account->taaruf_consent_at) : 'Belum menyetujui' ?></strong>
         </p>

@@ -16,7 +16,7 @@ $groups = [
     ['wanita_jamaah_id', 'Calon wanita', 'P', $female],
 ];
 ?>
-<div class="alert alert-warning">Akses terbatas untuk petugas Ta’aruf sesuai cakupan wilayah. Calon tampil dengan persetujuan, foto aktif, dan kriteria pribadi lengkap. Jaga kerahasiaan data calon.</div>
+<div class="alert alert-warning">Akses terbatas untuk petugas PNKB sesuai cakupan wilayah. Calon tampil dengan persetujuan, foto aktif, dan kriteria pribadi lengkap. Jaga kerahasiaan data calon.</div>
 <div class="card mb-3">
     <div class="card-header"><h2 class="card-title">Buat Rekomendasi</h2></div>
     <?= Html::beginForm(['taaruf/create'], 'post', ['id' => 'taaruf-rekomendasi']) ?>

@@ -15,18 +15,18 @@ class JadwalMateri extends BaseModel
     {
         return [
             [['jadwal_id', 'urutan', 'jenis'], 'required'],
-            [['jadwal_id', 'urutan', 'pemateri_id'], 'integer', 'min' => 1],
+            [['jadwal_id', 'urutan', 'pemateri_jamaah_id'], 'integer', 'min' => 1],
             ['jenis', 'in', 'range' => array_keys(self::JENIS)],
             ['judul', 'string'],
             ['surat', 'string', 'max' => 120],
             ['ayat', 'string', 'max' => 100],
-            ['pemateri_id', 'exist', 'targetClass' => Penceramah::class, 'targetAttribute' => 'id',
+            ['pemateri_jamaah_id', 'exist', 'targetClass' => Jamaah::class, 'targetAttribute' => 'id',
                 'message' => 'Pemateri yang dipilih tidak ditemukan.'],
         ];
     }
 
     public function getPemateri()
     {
-        return $this->hasOne(Penceramah::class, ['id' => 'pemateri_id']);
+        return $this->hasOne(Jamaah::class, ['id' => 'pemateri_jamaah_id']);
     }
 }

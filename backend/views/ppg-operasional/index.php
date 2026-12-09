@@ -3,7 +3,7 @@
 use backend\assets\AdminTableAsset;
 use yii\helpers\{Html, Url};
 
-$this->title = 'Kelas PPG';
+$this->title = 'Kelas';
 AdminTableAsset::register($this);
 ?>
 <div class="card">

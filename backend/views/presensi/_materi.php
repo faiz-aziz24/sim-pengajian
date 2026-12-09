@@ -3,14 +3,14 @@
 use common\models\JadwalMateri;
 use yii\helpers\Html;
 
-$items = $schedule->getMateri()->with('pemateri.jamaah')->all();
+$items = $schedule->getMateri()->with('pemateri')->all();
 ?>
 <?php if ($items): ?>
     <div class="card mb-3">
         <div class="card-header"><h3 class="card-title">Materi dan Pemateri</h3></div>
         <div class="card-body row g-3">
             <?php foreach ($items as $item):
-                $speaker = $item->pemateri?->jamaah?->nama_lengkap;
+                $speaker = $item->pemateri?->nama_lengkap;
                 $quran = array_filter([
                     $item->surat,
                     $item->ayat ? 'Ayat ' . $item->ayat : null,

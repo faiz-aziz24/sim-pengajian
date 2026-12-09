@@ -15,6 +15,7 @@ class Jamaah extends BaseModel implements \yii\web\IdentityInterface
             [['no_telepon'], 'string', 'max' => 20],
             [['foto_profil', 'password_hash', 'auth_key'], 'string', 'max' => 255],
             [['username'], 'string', 'max' => 50],
+            [['username'], 'unique', 'message' => 'Username sudah digunakan.'],
             [['jenis_kelamin'], 'in', 'range' => ['L','P']],
             [['hubungan_keluarga'], 'in', 'range' => ['KEPALA_KELUARGA','ISTRI','ANAK','FAMILI_LAIN']],
             [['status_pernikahan'], 'in', 'range' => ['BELUM_MENIKAH','MENIKAH','JANDA_DUDA']],
@@ -43,6 +44,10 @@ class Jamaah extends BaseModel implements \yii\web\IdentityInterface
     public function validateAuthKey($authKey) { return $this->auth_key && hash_equals((string)$this->auth_key, (string)$authKey); }
     public static function findByUsername($username) { return static::findOne(['username' => $username, 'is_active' => 1]); }
     public function validatePassword($password) { return $this->password_hash && \Yii::$app->security->validatePassword($password, $this->password_hash); }
+    public static function isValidNewPassword($password): bool
+    {
+        return is_string($password) && strlen($password) >= 12 && strlen($password) <= 72 && !str_contains($password, "\0");
+    }
     public function setPassword($password) { $this->password_hash = \Yii::$app->security->generatePasswordHash($password); $this->auth_key = \Yii::$app->security->generateRandomString(); }
     public function getRoles() { return $this->hasMany(OperatorRoles::class, ['jamaah_id' => 'id']); }
 

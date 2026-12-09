@@ -2,9 +2,9 @@
 
 use yii\helpers\Html;
 
-$this->title = 'Ta’aruf';
+$this->title = 'PNKB';
 ?>
-<nav class="nav nav-tabs mb-3" aria-label="Bagian Ta’aruf">
+<nav class="nav nav-tabs mb-3" aria-label="Bagian PNKB">
     <?php foreach (['calon' => 'Jamaah Siap Ta’aruf', 'timeline' => 'Timeline Proses Rahasia'] as $key => $label): ?>
         <?= Html::a($label, ['taaruf/index', 'tab' => $key], [
             'class' => 'nav-link' . ($tab === $key ? ' active' : ''),

@@ -19,11 +19,12 @@ Gunakan hasil pilot sebagai pengukuran awal. Catat waktu penyelesaian, jumlah da
 
 | Pengguna | Pekerjaan utama |
 | --- | --- |
-| Superadmin Global | Menyiapkan wilayah, akun jamaah, peran operator, penceramah, dan pos infaq. Mencatat perubahan status jamaah. |
+| Superadmin Global | Menyiapkan wilayah, akun jamaah, peran operator, dan pos infaq. Mencatat perubahan status jamaah. |
 | Kyai | Melihat data jamaah dan mengelola peran operator sesuai wilayah. Kyai Kelompok menambah dan mengubah profil jamaah di kelompoknya. |
 | Sekretaris | Menjadwalkan musyawarah, memilih peserta, mengantrekan undangan, mencatat kehadiran, dan mengesahkan notulensi. |
 | Operator Kurikulum | Melihat kurikulum PPG serta menjalankan operasional dan monitoring PPG sesuai cakupan dan penugasan. |
-| Operator Presensi | Menjadwalkan pengajian, mencatat kehadiran lewat QR atau pencarian nama dalam lingkup agenda, dan menyinkronkan catatan tertunda. |
+| Penerobos | Menjadwalkan pengajian umum pada tingkat penugasan dan mencatat presensi sesuai cakupan wilayah. |
+| Ketua Muda-Mudi | Menjadwalkan pengajian Generus pada tingkat penugasan, memilih peserta dari kelas PPG aktif, dan mencatat presensi. |
 | Operator Keuangan | Mencatat penerimaan di Kelompok, menyerahkan atau mengonfirmasi penerimaan dana, dan mencatat pengeluaran sesuai tingkat kas. |
 | Petugas Ta’aruf | Mengelola kriteria, rekomendasi, dan perkembangan proses secara privat untuk kandidat yang memenuhi syarat dan menyetujui pencantuman. |
 | Jamaah dengan akun | Mencatat bacaan dan makna pribadi di **Capaian Mengaji** serta mengelola persetujuan Ta’aruf lewat **Privasi Saya**. |
@@ -52,7 +53,7 @@ Untuk setiap tahap, catat perangkat dan volume data, skenario yang dijalankan, h
 
 ### F01 Akun, data induk, dan dashboard
 
-Superadmin Global dapat menambah Daerah, Desa, Kelompok atau masjid, akun jamaah, penceramah, peran, dan pos infaq. Perubahan status jamaah tercatat dalam histori. Dashboard merangkum jumlah jamaah, jadwal pengajian, musyawarah, dan transaksi infaq sesuai cakupan peran aktif.
+Superadmin Global dapat menambah Daerah, Desa, Kelompok atau masjid, akun jamaah, peran, dan pos infaq. Perubahan status jamaah tercatat dalam histori. Dashboard merangkum jumlah jamaah, jadwal pengajian, musyawarah, dan transaksi infaq sesuai cakupan peran aktif.
 
 Master Keluarga menyimpan satu data per nomor KK beserta anggota dan kepala keluarga. KK bersifat opsional pada formulir Jamaah. Superadmin dapat memilih KK yang sudah ada atau memasukkan KK baru dari modal dan menyimpannya bersama data jamaah. Foto profil opsional untuk pendataan. Penggantian foto menambahkan riwayat bertanggal yang tersedia bagi pemilik akun dan Superadmin Global.
 
@@ -63,7 +64,7 @@ Master Keluarga menyimpan satu data per nomor KK beserta anggota dan kepala kelu
 
 ### F01a Jamaah dan dashboard Kyai
 
-Kyai Kelompok dapat menambah dan mengubah profil jamaah di kelompok penugasannya. Kyai Desa dan Kyai Daerah dapat melihat daftar dan detail jamaah di wilayahnya. Dashboard menampilkan jumlah jamaah, jadwal pengajian mendatang yang mencakup wilayahnya, undangan musyawarah untuk akun Kyai sendiri, serta jumlah transaksi infaq bulan berjalan berdasarkan wilayah jamaah.
+Kyai Kelompok dapat menambah dan mengubah profil jamaah di kelompok penugasannya, serta membuat akun login opsional dengan username unik dan kata sandi awal yang disimpan dalam bentuk hash. Pengelolaan kredensial yang sudah ada dan akun dengan peran Kyai, Superadmin, atau cakupan di luar kelompok menjadi wewenang Superadmin. Kyai Desa dan Kyai Daerah dapat melihat daftar dan detail jamaah di wilayahnya. Dashboard menampilkan jumlah jamaah, jadwal pengajian mendatang yang mencakup wilayahnya, undangan musyawarah untuk akun Kyai sendiri, serta jumlah transaksi infaq bulan berjalan berdasarkan wilayah jamaah.
 
 - **Uji penerimaan** — Buat satu Kyai di tiap tingkat. Pastikan daftar dan detail mengikuti wilayah, serta hanya Kyai Kelompok yang dapat menyimpan profil jamaah dalam kelompoknya. Kirim undangan kepada akun Kyai dan akun lain, lalu periksa agenda yang muncul di masing-masing dashboard.
 
@@ -113,7 +114,15 @@ Modul PPG menyediakan master 17 jenjang dalam 4 fase, Semester 1 dan 2, katalog 
 
 ### F04 Jadwal pengajian dan presensi
 
-Operator Presensi membuka agenda dan memilih Hadir, Izin, Sakit, atau Alpa. Untuk presensi manual, operator mencari jamaah dari wilayah agenda sesuai cakupan perannya. Jamaah yang masuk dengan akun dapat menunjukkan kartu dari menu **QR Saya**. Pemindaian dengan kamera langsung mencatat status Hadir. Pemindai eksternal dan pengisian token QR juga mencatat Hadir. Catatan QR yang tertunda dapat disinkronkan setelah koneksi pulih.
+Jadwal dapat memuat beberapa sesi dengan pemateri opsional dari data jamaah. Sesi Al-Qur’an dan Hadis memakai peran **Mubaligh Setempat** atau **Mubaligh Tugasan** dengan cakupan yang menaungi agenda, termasuk tingkat induk. Pilihan pemateri menunjukkan kategori Mubaligh. Ceramah memakai jamaah aktif dengan peran operator yang sesuai wilayah agenda. Setiap jamaah muncul sekali dalam pencarian. Sesi Lainnya dapat memakai jamaah aktif di wilayah agenda yang berusia minimal 17 tahun pada tanggal pengajian. Sistem menolak penugasan pada agenda lain yang waktunya tumpang tindih. Pemeriksaan memakai jam mulai dan selesai agenda. Jadwal lama mempertahankan nama pemateri melalui referensi ke jamaah.
+
+- **Uji penerimaan** — Pilih Mubaligh Desa pada jadwal Kelompok di desanya. Pastikan ia dikecualikan dari pencarian dan ditolak saat penyimpanan apabila sudah mengisi agenda lain di waktu yang sama. Pastikan operator dengan beberapa peran muncul sekali ketika memilih pemateri Ceramah dan jamaah yang genap 17 tahun pada hari agenda dapat dipilih untuk Lainnya.
+
+Penerobos mengelola pengajian umum. Ketua Muda-Mudi mengelola pengajian Generus dan memilih peserta dari kelas PPG periode aktif dari PAUD sampai Pra Nikah. Agenda menyimpan daftar pesertanya. Pemilihan peserta baru mengikuti kelas yang aktif saat pemilihan. Tingkat dan wilayah agenda mengikuti peran operator dengan masjid Kelompok terisi otomatis. Operator Desa dan Daerah memilih masjid dalam wilayahnya.
+
+Operator yang berwenang membuka agenda dan memilih Hadir, Izin, Sakit, atau Alpa. Presensi manual, pemindaian QR, dan sinkronisasi offline untuk agenda Generus memakai daftar peserta yang sama. Pemindai mencatat status Hadir. Catatan QR yang tertunda dapat disinkronkan setelah koneksi pulih.
+
+- **Uji penerimaan** — Buat agenda Generus sebagai Ketua Muda-Mudi Desa. Uji penolakan agenda Kelompok dari akun tersebut. Pilih Generus dari jenjang dan kelompok berbeda dalam Desa yang sama. Uji bahwa jamaah yang belum masuk kelas PPG dan Generus yang belum dipilih tidak bisa dipresensi. Pastikan akun Penerobos memiliki akses ke agenda umum sesuai wilayah.
 
 - **Uji penerimaan** — Pindai QR untuk jamaah dalam cakupan dan periksa bahwa status Hadir langsung tercatat. Setiap jamaah memiliki satu catatan per jadwal. Pemindaian ulang atau pengiriman ulang antrean mempertahankan catatan yang tersimpan. Token tidak sah dan presensi pada jadwal yang dibatalkan ditolak.
 - **Uji penerimaan** — Buka halaman pindai saat online, putuskan koneksi, dan catat presensi. Setelah koneksi pulih, catatan yang diterima server tampil di daftar dan hilang dari antrean perangkat. Cabut izin kamera untuk memeriksa bahwa input token tetap dapat digunakan.
@@ -133,6 +142,12 @@ Superadmin Global membuat Pos Infaq per Daerah. Sistem menetapkan kode dengan ur
 Operator Keuangan Kelompok mencatat shodaqoh berdasarkan jamaah dan pos. Untuk pos dengan tujuan di atas Kelompok, sistem membuat penyaluran melalui Desa dan, sesuai tujuan, Daerah serta Pusat. Desa dan Kelompok pada jalur penyaluran mengikuti wilayah jamaah. Setiap tahap bergerak dari `PENDING` ke `DISERAHKAN` lalu `DITERIMA`. Pengeluaran mengurangi saldo pada pos dan tingkat kas terkait dan memerlukan nota PDF, JPEG, atau PNG dengan ukuran maksimal 5 MB.
 
 Menu Keuangan memisahkan **Catat Sodaqoh** dan **Pengeluaran Kas**. Kedua daftar dan tab Penyaluran Berjenjang memakai DataTables. Penerimaan dapat dikoreksi atau dihapus selama dana belum diserahkan dan saldo mencukupi. Setelah penyerahan, periode dan keterangan masih bisa diperbarui. Pengeluaran kas ditambah atau diedit melalui dialog di halaman daftar. Pos Infaq yang dapat dipilih mengikuti tingkat penerima akhir dan wilayah kas. Tingkat dan wilayah kas operator terisi dari penugasan. Superadmin Global memilih tingkat dan wilayahnya mengikuti asal jamaah akun tersebut untuk pengeluaran baru.
+
+**Program Infaq** mengatur pos penerima, wilayah, periode, dan skema kontribusi. Bendahara Kelompok mengesahkan tagihan jamaah menggunakan acuan IR terakhir yang berlaku. Acuan tersimpan bersama tagihan. Target per Kelompok dapat dibagi menurut bobot golongan dengan pembulatan ke atas. Pokok, selisih kas Kelompok, dana bantuan, dan kontribusi sukarela dicatat terpisah. Jamaah melihat rincian pembayaran pada **Tagihan Saya**. Desa dan Daerah melihat rekap per Kelompok. Program rutin disahkan untuk tiap periode yang dibuat oleh petugas.
+
+**Infaq Pengajian** menerima beberapa baris infaq per sesi. Operator Keuangan mencatat penerimaan pada tingkat dan wilayah agenda. Pos dapat berakhir di tingkat asal atau yang lebih tinggi. Program dan sesi menggunakan **Penyaluran Berjenjang** untuk mencatat penyerahan dan konfirmasi penerimaan dana.
+
+- **Uji penerimaan** — Sahkan target Rp2 juta yang menghasilkan selisih pembulatan Rp15.000. Pastikan perubahan IR berikutnya tidak mengubah tagihan lama. Catat cicilan, dana bantuan, alokasi pada tagihan lain, dan infaq sukarela jamaah tanpa tagihan. Uji penerimaan dua pos pada satu sesi agenda Desa serta penyaluran dari Desa ke Daerah.
 
 - **Uji penerimaan** — Penerimaan yang dikirim ulang dengan referensi transaksi sama menghasilkan satu transaksi. Untuk pos tujuan Pusat, konfirmasi penerimaan Desa dan Daerah masing-masing membuat satu tahap berikutnya. Petugas tujuan dapat mengonfirmasi setelah penyerahan tercatat.
 - **Uji penerimaan** — Pengeluaran melebihi saldo atau tanpa nota yang valid ditolak. Setelah pengeluaran sah dicatat, saldo berkurang sesuai nominal. Unduhan nota hanya tersedia untuk pengguna dengan peran dan cakupan yang sesuai.

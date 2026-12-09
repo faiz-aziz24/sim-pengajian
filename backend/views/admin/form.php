@@ -12,7 +12,7 @@ if (!$model->isNewRecord) {
     $route['id'] = $model->id;
 }
 $listRoute = ['admin/index', 'entity' => $entity];
-$flags = ['is_berpenghasilan', 'is_ready_taaruf', 'is_penceramah_luar', 'is_active'];
+$flags = ['is_berpenghasilan', 'is_ready_taaruf', 'is_active'];
 $textareas = ['alamat_masjid', 'alamat_domisili', 'catatan', 'deskripsi'];
 if ($entity === 'jamaah') {
     $this->registerJsFile(Url::base() . '/js/keluarga-form.js', ['depends' => [TablerAsset::class]]);

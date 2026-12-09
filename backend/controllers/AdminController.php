@@ -33,7 +33,7 @@ class AdminController extends BaseController
                 $query->leftJoin([$field => $related::tableName()], "[[$field.id]] = [[m.$field]]");
                 $select[$field] = $field . '.' . $name;
             }
-            if (in_array($field, ['is_active', 'is_penceramah_luar'], true)) {
+            if ($field === 'is_active') {
                 $select[$field] = new Expression("CASE [[m.$field]] WHEN 1 THEN 'Ya' WHEN 0 THEN 'Tidak' END");
             }
         }
@@ -52,6 +52,7 @@ class AdminController extends BaseController
         }
         if ($entity === 'role') {
             $this->roleAccess->filterList($query);
+            $select['role_type'] = new Expression("REPLACE(REPLACE([[m.role_type]], '_', ' '), 'MUDA MUDI', 'MUDA-MUDI')");
             foreach (['daerah_id', 'desa_id', 'kelompok_id'] as $field) {
                 [$related] = AdminMaster::LOOKUPS[$field];
                 $query->leftJoin([$field => $related::tableName()], "[[$field.id]] = [[m.$field]]");
@@ -64,7 +65,13 @@ class AdminController extends BaseController
 
         $page = ServerDataTable::page($query, $select);
         foreach ($page['data'] as &$row) {
-            $editable = $entity !== 'role' || $this->roleAccess->canManage($row['role_type'], $row['scope_level']);
+            $editable = true;
+            if ($entity === 'role') {
+                $type = str_replace([' ', '-'], '_', $row['role_type']);
+                $editable = $this->roleAccess->canManage($type, $row['scope_level']);
+                $row['role_type'] = in_array($type, [...OperatorRoles::MUBALIGH_TYPES, ...OperatorRoles::AGENDA_ROLES, 'BENDAHARA', 'BENDAHARA_MUDA_MUDI'], true)
+                    ? OperatorRoles::typeLabel($type) : $type;
+            }
             $row['actions'] = $editable ? $this->renderPartial('_actions', ['entity' => $entity, 'id' => $row['id']]) : '—';
         }
         unset($row);
@@ -352,7 +359,7 @@ class AdminController extends BaseController
             }
             $password = Yii::$app->request->post('password', '');
             if ($model->isNewRecord || $password !== '') {
-                if (!is_string($password) || strlen($password) < 12 || strlen($password) > 72 || str_contains($password, "\0")) {
+                if (!Jamaah::isValidNewPassword($password)) {
                     $model->addError('password', 'Kata sandi harus terdiri dari 12–72 byte.');
                 } else {
                     $model->setPassword($password);

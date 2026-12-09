@@ -2,6 +2,7 @@
 
 use backend\assets\TablerAsset;
 use backend\models\AdminMaster;
+use common\models\OperatorRoles;
 use common\services\PpgAksesKelas;
 use common\services\ScopeAccess;
 use yii\helpers\{Html, Url};
@@ -14,7 +15,8 @@ $scope = $roles[0] ?? null;
 $roleTypes = array_column($roles, 'role_type');
 $isSuperadmin = in_array('SUPERADMIN', $roleTypes, true);
 $isGlobalAdmin = $isSuperadmin && $scope->scope_level === 'GLOBAL';
-$assignedPpg = !$guest && !$isSuperadmin && !in_array('KURIKULUM', $roleTypes, true) && PpgAksesKelas::hasAssignment();
+$isPpgOperator = in_array('PPG', $roleTypes, true);
+$assignedPpg = !$guest && !$isSuperadmin && !$isPpgOperator && PpgAksesKelas::hasAssignment();
 $scopes = [];
 foreach ($assignments as $assignment) {
     $scopes[$assignment->scopeKey()] ??= $assignment;
@@ -23,19 +25,61 @@ $controller = Yii::$app->controller->id;
 $route = Yii::$app->controller->route;
 $entity = Yii::$app->controller->actionParams['entity'] ?? 'daerah';
 
+$allows = static fn (array $allowed): bool => $isSuperadmin || (bool) array_intersect($roleTypes, $allowed);
+$kasMudaMudi = Yii::$app->request->get('kas') === 'MUDA_MUDI';
+$musyawarahMudaMudi = $controller === 'sekretaris' && Yii::$app->request->get('agenda') === 'MUDA_MUDI';
+$canSeePenerobos = $allows(OperatorRoles::ATTENDANCE_ROLES);
+$sekretarisMdLinks = ['Musyawarah' => [['sekretaris/index', 'agenda' => 'MUDA_MUDI'], $musyawarahMudaMudi]];
+if ($allows(['SEKRETARIS_MUDA_MUDI'])) {
+    $sekretarisMdLinks['Presensi'] = [['presensi/index'], $controller === 'presensi' && !$canSeePenerobos];
+}
+$ppgLinks = [
+    'Kurikulum & Evaluasi' => [['ppg/index'], $controller === 'ppg'],
+    'Kelas' => [['ppg-operasional/index'], in_array($controller, ['ppg-operasional', 'ppg-laporan'], true)],
+];
+$accountLinks = [
+    'Privasi Saya' => [['site/privacy'], $route === 'site/privacy'],
+    'Tagihan Saya' => [['program-infaq/saya'], in_array($route, ['program-infaq/saya', 'program-infaq/tagihan-saya'], true)],
+    'QR Saya' => [['site/qr-saya'], $route === 'site/qr-saya'],
+    'Capaian Mengaji' => [['kurikulum/index'], $controller === 'kurikulum'],
+];
+if ($assignedPpg) {
+    $accountLinks['Kelas Ampuan'] = $ppgLinks['Kelas'];
+}
+
 $nav = [
-    ['Dashboard', 'dashboard/index', 'layout-dashboard', []],
-    ['Jamaah', 'jamaah/index', 'users', ['KYAI']],
-    ['Privasi Saya', 'site/privacy', 'shield-lock', []],
-    ['QR Saya', 'site/qr-saya', 'qrcode', []],
-    ['Sekretaris', 'sekretaris/index', 'notebook', ['SEKRETARIS']],
-    ['Capaian Mengaji', 'kurikulum/index', 'book', []],
-    ['Kurikulum & Evaluasi PPG', 'ppg/index', 'school', ['KURIKULUM']],
-    ['Kelas PPG', 'ppg-operasional/index', 'list-check', ['KURIKULUM']],
-    ['Presensi', 'presensi/index', 'calendar-check', ['PRESENSI']],
-    ['Keuangan', 'keuangan/index', 'cash', ['KEUANGAN']],
-    ["Ta'aruf", 'taaruf/index', 'users', ['PERNIKAHAN_TAARUF']],
-    ['Laporan', 'laporan/index', 'file-export', ['SEKRETARIS', 'KURIKULUM', 'PRESENSI', 'KEUANGAN']],
+    ['label' => 'Dashboard', 'icon' => 'layout-dashboard', 'visible' => !$guest,
+        'link' => ['dashboard/index'], 'active' => $controller === 'dashboard'],
+    ['label' => 'Jamaah', 'icon' => 'users', 'visible' => !$isSuperadmin && $allows(['KYAI']),
+        'link' => ['jamaah/index'], 'active' => $controller === 'jamaah'],
+    ['label' => 'Akun Saya', 'icon' => 'user-circle', 'visible' => !$guest, 'children' => $accountLinks],
+    ['label' => 'Sekretaris', 'icon' => 'notebook', 'visible' => $allows(['SEKRETARIS']),
+        'link' => ['sekretaris/index'], 'active' => $controller === 'sekretaris' && !$musyawarahMudaMudi],
+    ['label' => 'Sekretaris MD', 'icon' => 'users-group', 'visible' => $allows(['SEKRETARIS_MUDA_MUDI', 'KETUA_MUDA_MUDI']),
+        'children' => $sekretarisMdLinks],
+    ['label' => 'PPG', 'icon' => 'school', 'visible' => $isPpgOperator, 'children' => $ppgLinks],
+    ['label' => 'Penerobos', 'icon' => 'calendar-check', 'visible' => $canSeePenerobos, 'children' => [
+        'Presensi' => [['presensi/index'], $controller === 'presensi'],
+    ]],
+    ['label' => 'Bendahara', 'icon' => 'cash', 'visible' => $allows(['BENDAHARA']), 'children' => [
+        'Catat Sodaqoh' => [['keuangan/sodaqoh'], !$kasMudaMudi
+            && (str_starts_with($route, 'keuangan/sodaqoh') || $route === 'keuangan/penyaluran')],
+        'Pengeluaran Kas' => [['keuangan/pengeluaran'], !$kasMudaMudi && str_starts_with($route, 'keuangan/pengeluaran')],
+        'Alokasi ke Muda-Mudi' => [['keuangan/alokasi'], !$kasMudaMudi && str_starts_with($route, 'keuangan/alokasi')],
+        'Program Infaq' => [['program-infaq/index'], in_array($route, [
+            'program-infaq/index', 'program-infaq/form', 'program-infaq/view', 'program-infaq/kelompok', 'program-infaq/bayar',
+        ], true)],
+        'Infaq Pengajian' => [['program-infaq/pengajian'], !$kasMudaMudi
+            && in_array($route, ['program-infaq/pengajian', 'program-infaq/sesi'], true)],
+    ]],
+    ['label' => 'Bendahara MD', 'icon' => 'wallet', 'visible' => $allows(['BENDAHARA_MUDA_MUDI']), 'children' => [
+        'Kas' => [['program-infaq/pengajian', 'kas' => 'MUDA_MUDI'],
+            $kasMudaMudi && in_array($controller, ['keuangan', 'program-infaq'], true)],
+    ]],
+    ['label' => 'PNKB', 'icon' => 'users', 'visible' => $allows(['PNKB']),
+        'link' => ['taaruf/index'], 'active' => $controller === 'taaruf'],
+    ['label' => 'Laporan', 'icon' => 'file-export', 'visible' => $allows(['SEKRETARIS', 'PPG', ...OperatorRoles::ATTENDANCE_ROLES, 'BENDAHARA']),
+        'link' => ['laporan/index'], 'active' => $controller === 'laporan'],
 ];
 
 $this->beginPage();
@@ -65,48 +109,41 @@ $this->beginPage();
                 <i class="ti ti-x" aria-hidden="true"></i> Tutup menu
             </button>
             <nav class="app-nav" aria-label="Navigasi utama">
-                <?php foreach ($nav as [$label, $target, $icon, $allowed]):
-                    $assignedClassLink = $target === 'ppg-operasional/index' && $assignedPpg;
-                    if (!$roles && ($guest || (!in_array($target, ['site/privacy', 'site/qr-saya', 'kurikulum/index'], true) && !$assignedClassLink))) {
+                <?php foreach ($nav as $item):
+                    if (!$item['visible']) {
                         continue;
                     }
-                    if ($allowed && !$isSuperadmin && !$assignedClassLink && !array_intersect($roleTypes, $allowed)) {
-                        continue;
-                    }
-                    if ($target === 'jamaah/index' && $isSuperadmin) {
-                        continue;
-                    }
-                    if ($target === 'keuangan/index'): ?>
-                        <details class="app-nav-group" <?= $controller === 'keuangan' ? 'open' : '' ?>>
-                            <summary class="app-nav-link<?= $controller === 'keuangan' ? ' active' : '' ?>">
-                                <i class="ti ti-cash" aria-hidden="true"></i> Keuangan
+                    $label = Html::tag('i', '', ['class' => 'ti ti-' . $item['icon'], 'aria-hidden' => 'true'])
+                        . ' ' . Html::encode($item['label']);
+                    if (isset($item['children'])):
+                        $active = in_array(true, array_column($item['children'], 1), true);
+                        ?>
+                        <details class="app-nav-group" <?= $active ? 'open' : '' ?>>
+                            <summary class="app-nav-link<?= $active ? ' active' : '' ?>">
+                                <?= $label ?>
                                 <i class="ti ti-chevron-down app-nav-chevron" aria-hidden="true"></i>
                             </summary>
                             <div class="app-nav-children">
-                                <?php foreach (['sodaqoh' => 'Catat Sodaqoh', 'pengeluaran' => 'Pengeluaran Kas'] as $section => $sectionLabel):
-                                    $active = $controller === 'keuangan'
-                                        && (str_starts_with($route, "keuangan/$section") || ($section === 'sodaqoh' && $route === 'keuangan/penyaluran'));
-                                    ?>
-                                    <a class="app-nav-link<?= $active ? ' active' : '' ?>" href="<?= Html::encode(Url::to(['keuangan/' . $section])) ?>"
-                                        <?= $active ? 'aria-current="page"' : '' ?>>
-                                        <?= Html::encode($sectionLabel) ?>
-                                    </a>
+                                <?php foreach ($item['children'] as $childLabel => [$link, $childActive]): ?>
+                                    <?= Html::a(Html::encode($childLabel), $link, [
+                                        'class' => 'app-nav-link' . ($childActive ? ' active' : ''),
+                                        'aria-current' => $childActive ? 'page' : null,
+                                    ]) ?>
                                 <?php endforeach ?>
                             </div>
                         </details>
-                        <?php continue;
-                    endif;
-                    $active = $target === $route || ($controller !== 'site' && str_starts_with($target, $controller . '/'));
-                    ?>
-                    <a class="app-nav-link<?= $active ? ' active' : '' ?>" href="<?= Html::encode(Url::to([$target])) ?>"
-                        <?= $active ? 'aria-current="page"' : '' ?>>
-                        <i class="ti ti-<?= $icon ?>" aria-hidden="true"></i>
-                        <?= Html::encode($label) ?>
-                    </a>
+                    <?php else: ?>
+                        <?= Html::a($label, $item['link'], [
+                            'class' => 'app-nav-link' . ($item['active'] ? ' active' : ''),
+                            'aria-current' => $item['active'] ? 'page' : null,
+                        ]) ?>
+                    <?php endif ?>
                 <?php endforeach ?>
-                <?php if ($isGlobalAdmin): ?>
-                    <details class="app-nav-group" <?= $controller === 'admin' ? 'open' : '' ?>>
-                        <summary class="app-nav-link<?= $controller === 'admin' ? ' active' : '' ?>">
+                <?php if ($isGlobalAdmin):
+                    $adminActive = $controller === 'admin' || in_array(true, array_column($ppgLinks, 1), true);
+                    ?>
+                    <details class="app-nav-group" <?= $adminActive ? 'open' : '' ?>>
+                        <summary class="app-nav-link<?= $adminActive ? ' active' : '' ?>">
                             <i class="ti ti-settings" aria-hidden="true"></i>
                             Master Admin
                             <i class="ti ti-chevron-down app-nav-chevron" aria-hidden="true"></i>
@@ -120,6 +157,12 @@ $this->beginPage();
                                     <?= $active ? 'aria-current="page"' : '' ?>>
                                     <?= Html::encode($definition['label']) ?>
                                 </a>
+                            <?php endforeach ?>
+                            <?php foreach (['Kurikulum & Evaluasi PPG' => $ppgLinks['Kurikulum & Evaluasi'], 'Kelas PPG' => $ppgLinks['Kelas']] as $label => [$link, $active]): ?>
+                                <?= Html::a(Html::encode($label), $link, [
+                                    'class' => 'app-nav-link' . ($active ? ' active' : ''),
+                                    'aria-current' => $active ? 'page' : null,
+                                ]) ?>
                             <?php endforeach ?>
                         </div>
                     </details>
@@ -153,7 +196,7 @@ $this->beginPage();
                     <?php if ($roles): ?>
                         <div class="app-role-label">Peran</div>
                         <div class="mb-2"><?= Html::encode(implode(', ', array_map(
-                            static fn ($type) => ucwords(strtolower(str_replace('_', ' ', $type))), $roleTypes
+                            [OperatorRoles::class, 'typeLabel'], $roleTypes
                         ))) ?></div>
                     <?php endif ?>
                     <?= Html::beginForm(['site/logout'], 'post') ?>

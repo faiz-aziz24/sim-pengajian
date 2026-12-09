@@ -2,12 +2,12 @@
 
 namespace common\services;
 
-use common\models\{JadwalMateri, JadwalPengajian};
+use common\models\{JadwalMateri, JadwalPengajian, Penceramah};
 use yii\base\UserException;
 
 final class JadwalMateriService
 {
-    public const FIELDS = ['id', 'jenis', 'judul', 'surat', 'ayat', 'pemateri_id'];
+    public const FIELDS = ['id', 'jenis', 'judul', 'surat', 'ayat', 'pemateri_jamaah_id'];
 
     private const LEGACY_FIELDS = [
         'ALQURAN' => ['surat_alquran' => 'surat', 'ayat_alquran' => 'ayat', 'pemateri_alquran_id' => 'pemateri_id'],
@@ -42,19 +42,21 @@ final class JadwalMateriService
                 }
                 $entry[$field] = trim((string) $value);
             }
+            if (!array_key_exists('pemateri_jamaah_id', $row) && isset($row['pemateri_id'])) {
+                $entry['pemateri_jamaah_id'] = self::legacySpeaker($row['pemateri_id']);
+            }
             $result[] = $entry;
         }
         return $result;
     }
 
-    public static function synchronize(JadwalPengajian $schedule, array $data): void
+    public static function submitted(array $existing, array $data): ?array
     {
-        $submitted = self::input($data);
-        $existing = $schedule->getMateri()->indexBy('id')->all();
+        return self::input($data) ?? self::legacyInput($existing, $data);
+    }
 
-        if ($submitted === null) {
-            $submitted = self::legacyInput($existing, $data);
-        }
+    public static function synchronize(JadwalPengajian $schedule, ?array $submitted, array $existing): void
+    {
         if ($submitted === null) {
             return;
         }
@@ -66,7 +68,7 @@ final class JadwalMateriService
             $type = $row['jenis'];
             $surah = $type === 'ALQURAN' ? $row['surat'] : '';
             $verses = $type === 'ALQURAN' ? $row['ayat'] : '';
-            $speaker = $row['pemateri_id'];
+            $speaker = $row['pemateri_jamaah_id'];
             if ($row['judul'] === '' && $surah === '' && $verses === '' && $speaker === '') {
                 continue;
             }
@@ -84,7 +86,10 @@ final class JadwalMateriService
             $item->judul = $row['judul'] === '' ? null : $row['judul'];
             $item->surat = $surah === '' ? null : $surah;
             $item->ayat = $verses === '' ? null : $verses;
-            $item->pemateri_id = $speaker === '' ? null : $speaker;
+            if ((string) $item->pemateri_jamaah_id !== $speaker) {
+                $item->pemateri_id = null;
+            }
+            $item->pemateri_jamaah_id = $speaker === '' ? null : $speaker;
             if (!$item->save()) {
                 throw new UserException('Sesi ' . ($index + 1) . ' — ' . implode(' ', $item->getFirstErrors()));
             }
@@ -115,9 +120,25 @@ final class JadwalMateriService
                 $rows[$index] = ['jenis' => $type];
             }
             foreach ($provided as $old => $new) {
-                $rows[$index][$new] = trim((string) $data[$old]);
+                if ($new === 'pemateri_id') {
+                    $rows[$index]['pemateri_jamaah_id'] = self::legacySpeaker($data[$old]);
+                } else {
+                    $rows[$index][$new] = trim((string) $data[$old]);
+                }
             }
         }
         return $changed ? $rows : null;
+    }
+
+    private static function legacySpeaker($id): string
+    {
+        if ($id === null || $id === '') {
+            return '';
+        }
+        $jamaahId = TerritoryDirectory::isId($id) ? Penceramah::findOne((string) $id)?->jamaah_id : null;
+        if (!$jamaahId) {
+            throw new UserException('Pemateri lama tidak ditemukan.');
+        }
+        return (string) $jamaahId;
     }
 }

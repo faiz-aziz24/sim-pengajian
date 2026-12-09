@@ -17,7 +17,7 @@ class TaarufController extends BaseController
         if (!parent::beforeAction($action)) {
             return false;
         }
-        ScopeAccess::requireRole('PERNIKAHAN_TAARUF');
+        ScopeAccess::requireRole('PNKB');
         Yii::$app->response->headers->set('Cache-Control', 'private, no-store');
         return true;
     }
@@ -32,7 +32,7 @@ class TaarufController extends BaseController
             return $this->render('index', compact('tab', 'cases', 'pagination'));
         }
         if ($tab !== 'calon') {
-            throw new NotFoundHttpException('Bagian Ta’aruf tidak ditemukan.');
+            throw new NotFoundHttpException('Bagian PNKB tidak ditemukan.');
         }
         $male = TaarufService::candidatePage('L', '', 0, null);
         $female = TaarufService::candidatePage('P', '', 0, null);

@@ -13,7 +13,7 @@ final class PpgAksesKelas
     {
         $roles = ScopeAccess::assignedRoles(true);
         foreach ($roles ? ScopeAccess::rolesInScope($roles) : [] as $role) {
-            if (in_array($role->role_type, ['KURIKULUM', 'SUPERADMIN'], true)) {
+            if (in_array($role->role_type, ['PPG', 'SUPERADMIN'], true)) {
                 return $role;
             }
         }

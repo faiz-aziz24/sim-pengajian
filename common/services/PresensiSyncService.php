@@ -2,7 +2,7 @@
 
 namespace common\services;
 
-use common\models\{JadwalPengajian, PresensiJamaah};
+use common\models\{OperatorRoles, JadwalPengajian, PresensiJamaah};
 use Yii;
 use yii\base\UserException;
 use yii\db\{ActiveQuery, IntegrityException};
@@ -30,13 +30,16 @@ class PresensiSyncService
         if (!TerritoryDirectory::isId($owner)) {
             throw new UserException('Wilayah agenda belum lengkap.');
         }
-        return TerritoryDirectory::jamaah($schedule->tingkat, [$field => $owner])
-            ->andWhere(['jamaah.is_active' => 1]);
+        $query = TerritoryDirectory::jamaah($schedule->tingkat, [$field => $owner])->andWhere(['jamaah.is_active' => 1]);
+        if ($schedule->jenis_agenda === 'GENERUS') {
+            $query->innerJoin(['r'=>PresensiGenerusService::TABLE], 'r.jamaah_id= jamaah.id')->andWhere(['r.jadwal_id'=>$schedule->id]);
+        }
+        return $query;
     }
 
     public static function record($jadwalId, $qrToken, $status = 'HADIR', $offlineEventId = null): array
     {
-        ScopeAccess::requireRole('PRESENSI');
+        ScopeAccess::requireRole(OperatorRoles::ATTENDANCE_ROLES);
         if (!is_string($qrToken)) {
             throw new UserException('Token QR tidak valid.');
         }
@@ -48,7 +51,7 @@ class PresensiSyncService
 
     public static function recordManual($jadwalId, $jamaahId, $status = 'HADIR'): array
     {
-        ScopeAccess::requireRole('PRESENSI');
+        ScopeAccess::requireRole(OperatorRoles::ATTENDANCE_ROLES);
         return self::recordParticipant($jadwalId, $jamaahId, $status, null);
     }
 
@@ -73,6 +76,7 @@ class PresensiSyncService
                 $schedule = ScopeAccess::requireRecord(JadwalPengajian::findBySql(
                     'SELECT * FROM {{jadwal_pengajian}} WHERE id = :id FOR UPDATE', [':id' => $jadwalId]
                 )->one());
+                PresensiAgendaAccess::requireType($schedule->jenis_agenda, true);
                 if ($schedule->status_kegiatan === 'CANCELLED') {
                     throw new UserException('Jadwal dibatalkan.');
                 }
@@ -80,7 +84,9 @@ class PresensiSyncService
                 $participant = self::participantQuery($schedule)->select('jamaah.id')->andWhere(['jamaah.id' => $jamaahId])
                     ->createCommand();
                 if (!Yii::$app->db->createCommand($participant->getSql() . ' LOCK IN SHARE MODE', $participant->params)->queryScalar()) {
-                    throw new ForbiddenHttpException('Jamaah tidak aktif atau di luar lingkup presensi agenda ini.');
+                    $message = $schedule->jenis_agenda === 'GENERUS' ? 'Jamaah tidak terdaftar sebagai peserta aktif agenda Generus ini.'
+                        : 'Jamaah tidak aktif atau di luar lingkup presensi agenda ini.';
+                    throw new ForbiddenHttpException($message);
                 }
 
                 $existing = PresensiJamaah::findOne($key);
@@ -110,18 +116,19 @@ class PresensiSyncService
         }
     }
 
-    public static function batch(array $events): array
+    public static function batch(array $events, ?callable $record = null): array
     {
         if (count($events) > 100) {
             throw new UserException('Maksimum 100 event per sinkronisasi.');
         }
+        $record ??= [self::class, 'record'];
         $results = [];
         foreach ($events as $index => $event) {
             try {
                 if (!is_array($event)) {
                     throw new UserException('Format data presensi tidak valid.');
                 }
-                $results[] = ['index' => $index] + self::record(
+                $results[] = ['index' => $index] + $record(
                     $event['jadwal_id'] ?? null, $event['qr_token'] ?? '', $event['status'] ?? 'HADIR', $event['event_id'] ?? null
                 );
             } catch (\Throwable $error) {
